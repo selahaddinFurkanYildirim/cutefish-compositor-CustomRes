@@ -647,32 +647,6 @@ TEST_F(DeskAnimationTest, ASwipeFollowsTheFingersAndLandsOnTheNearestDesk)
     input.setGestureFilter(nullptr);
 }
 
-TEST_F(DeskAnimationTest, AFourFingerPinchInTogglesTheLaunchpad)
-{
-    WmGestureHandler gestures(desks);
-    int toggles = 0;
-    gestures.setLaunchpadToggle([&] { ++toggles; });
-    input.setGestureFilter(&gestures);
-
-    // Two- and three-finger pinches stay with the clients (zoom).
-    EXPECT_FALSE(gestures.claimGesture(at(now), input::GestureType::Pinch, 2));
-    EXPECT_FALSE(gestures.claimGesture(at(now), input::GestureType::Pinch, 3));
-
-    input.onPointerGestureBegin(at(now), input::GestureType::Pinch, 4);
-    input.onPointerGestureUpdate(at(now), input::GestureType::Pinch, {}, {}, 0.9, 0);
-    input.onPointerGestureUpdate(at(now), input::GestureType::Pinch, {}, {}, 0.7, 0);
-    EXPECT_EQ(0, toggles);
-    input.onPointerGestureEnd(at(now), input::GestureType::Pinch, false);
-    EXPECT_EQ(1, toggles);
-
-    // A small squeeze does not reach the launchpad.
-    input.onPointerGestureBegin(at(now), input::GestureType::Pinch, 4);
-    input.onPointerGestureUpdate(at(now), input::GestureType::Pinch, {}, {}, 0.95, 0);
-    input.onPointerGestureEnd(at(now), input::GestureType::Pinch, false);
-    EXPECT_EQ(1, toggles);
-    input.setGestureFilter(nullptr);
-}
-
 TEST_F(DeskAnimationTest, AShortFlickSwitchesDesksAndAShortHeldSwipeDoesNot)
 {
     addDesks(1);

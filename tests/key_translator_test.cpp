@@ -106,18 +106,6 @@ TEST_F(KeyTranslatorTest, CommandAloneReachesNoClient)
     EXPECT_TRUE(take().empty());
 }
 
-TEST_F(KeyTranslatorTest, NumLockReachesNoClient)
-{
-    // Num Lock stays on (see XkbTracker): the key is swallowed so clients
-    // never toggle their own state off numbers.
-    tap(KEY_NUMLOCK);
-    EXPECT_TRUE(take().empty());
-
-    translator.setConvention(ShortcutConvention::Pc);
-    tap(KEY_NUMLOCK);
-    EXPECT_TRUE(take().empty());
-}
-
 TEST_F(KeyTranslatorTest, CommandGoesOutAsCtrlWithTheKeyThatNeedsIt)
 {
     press(KEY_LEFTMETA);

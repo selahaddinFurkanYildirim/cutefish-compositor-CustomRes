@@ -68,8 +68,7 @@ bool XkbTracker::updateKeyboardLayout(const std::string &name)
     xkb_mod_mask_t lockedMask = 0;
     for (size_t i = 0; i < std::size(locks); ++i) {
         const xkb_mod_index_t index = xkb_keymap_mod_get_index(m_keymap.get(), locks[i]);
-        // Num Lock stays on: the keypad always types numbers.
-        if ((locked[i] || locks[i] == XKB_MOD_NAME_NUM) && index != XKB_MOD_INVALID)
+        if (locked[i] && index != XKB_MOD_INVALID)
             lockedMask |= 1u << index;
     }
     xkb_state_update_mask(m_state.get(), 0, 0, lockedMask, 0, 0, 0);
@@ -103,8 +102,7 @@ bool XkbTracker::updateKeyboardLayoutInternal(const xkb_rule_names *names)
 
 void XkbTracker::updateKey(uint32_t evdevCode, bool pressed)
 {
-    // Num Lock never toggles off: the keypad always types numbers.
-    if (!m_state || evdevCode == KEY_NUMLOCK)
+    if (!m_state)
         return;
     xkb_state_update_key(m_state.get(), evdevCode + kEvdevToXkbOffset,
                          pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
@@ -242,11 +240,8 @@ bool XkbTracker::copyLocks(const XkbTracker &source)
     if (!m_state || !source.m_state)
         return false;
     xkb_state *state = m_state.get();
-    xkb_mod_mask_t locked =
+    const xkb_mod_mask_t locked =
             xkb_state_serialize_mods(source.m_state.get(), XKB_STATE_MODS_LOCKED);
-    const xkb_mod_index_t num = xkb_keymap_mod_get_index(m_keymap.get(), XKB_MOD_NAME_NUM);
-    if (num != XKB_MOD_INVALID)
-        locked |= 1u << num;
     const xkb_layout_index_t lockedLayout =
             xkb_state_serialize_layout(source.m_state.get(), XKB_STATE_LAYOUT_LOCKED);
     if (locked == xkb_state_serialize_mods(state, XKB_STATE_MODS_LOCKED)

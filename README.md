@@ -62,11 +62,6 @@ cannot scan them out; the test commit is what decides.
   the Meta+[ / Meta+] bindings.
 - **Three- or four-finger swipe** left/right switches desks; swipe up
   opens the overview and swipe down closes it again.
-- **Four-finger pinch-in** toggles the Launchpad, like macOS. This needs a
-  touchpad and libinput combination that reports multi-finger pinches;
-  two-finger pinches stay with applications for zooming.
-- **Num Lock is always on**, so the keypad always types numbers. Pressing
-  the Num Lock key does nothing.
 
 ## Open-source references
 

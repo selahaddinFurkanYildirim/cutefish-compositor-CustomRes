@@ -22,11 +22,6 @@ class WmGestureHandler : public input::GestureFilter
 public:
     static constexpr uint32_t kDeskSwitchFingers = 3;
 
-    // A four-finger pinch-in (scale at or below this) toggles the Launchpad.
-    static constexpr uint32_t kLaunchpadPinchFingers = 4;
-
-    static constexpr double kLaunchpadPinchScale = 0.85;
-
     static constexpr double kContinuousGestureMoveThresholdMm = 2;
 
     static constexpr double kCatchUpTravelRatio = 2;
@@ -45,8 +40,6 @@ public:
     // Runs before the swipe moves anything, so its first frame does not meet an idle GPU.
     void setWarmUp(std::function<void()> warmUp) { m_warmUp = std::move(warmUp); }
 
-    // Runs when a four-finger pinch-in ends far enough squeezed, like macOS.
-    void setLaunchpadToggle(std::function<void()> toggle) { m_launchpadToggle = std::move(toggle); }
 
     bool claimGesture(input::Timestamp timestamp, input::GestureType type,
                       uint32_t fingers) override;
@@ -72,10 +65,7 @@ private:
     std::function<bool()> m_dragging;
     OverviewController *m_overview = nullptr;
     std::function<void()> m_warmUp;
-    std::function<void()> m_launchpadToggle;
     ScrollData m_scroll;
-    bool m_pinch = false;
-    double m_pinchScale = 1;
 };
 
 } // namespace cutefish::wm

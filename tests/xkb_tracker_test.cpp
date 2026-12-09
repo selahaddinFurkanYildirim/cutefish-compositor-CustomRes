@@ -69,11 +69,10 @@ TEST(XkbTrackerTest, NumLockStartsOn)
     EXPECT_EQ(XKB_KEY_KP_1, tracker.keysym(KEY_KP1));
     EXPECT_EQ(0u, tracker.modifiers().depressed);
 
-    // Num Lock never toggles off: the keypad always types numbers.
     tracker.updateKey(KEY_NUMLOCK, true);
     tracker.updateKey(KEY_NUMLOCK, false);
-    EXPECT_TRUE(tracker.modifierActive(XKB_MOD_NAME_NUM));
-    EXPECT_EQ(XKB_KEY_KP_1, tracker.keysym(KEY_KP1));
+    EXPECT_FALSE(tracker.modifierActive(XKB_MOD_NAME_NUM));
+    EXPECT_EQ(XKB_KEY_KP_End, tracker.keysym(KEY_KP1));
 }
 
 TEST(XkbTrackerTest, TheLockLightsFollowTheLocks)
@@ -86,10 +85,10 @@ TEST(XkbTrackerTest, TheLockLightsFollowTheLocks)
     EXPECT_EQ(KeyboardLed::CapsLock | KeyboardLed::NumLock, tracker.leds());
     tracker.updateKey(KEY_NUMLOCK, true);
     tracker.updateKey(KEY_NUMLOCK, false);
-    EXPECT_EQ(KeyboardLed::CapsLock | KeyboardLed::NumLock, tracker.leds());
+    EXPECT_EQ(KeyboardLed::CapsLock, tracker.leds());
 
     ASSERT_TRUE(tracker.updateKeyboardLayout("de"));
-    EXPECT_EQ(KeyboardLed::CapsLock | KeyboardLed::NumLock, tracker.leds());
+    EXPECT_EQ(KeyboardLed::CapsLock, tracker.leds());
     tracker.updateKey(KEY_NUMLOCK, true);
     tracker.updateKey(KEY_NUMLOCK, false);
     EXPECT_EQ(KeyboardLed::CapsLock | KeyboardLed::NumLock, tracker.leds());

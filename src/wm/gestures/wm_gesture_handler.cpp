@@ -38,19 +38,8 @@ WmGestureHandler::WmGestureHandler(DesksController *desks, std::function<bool()>
 bool WmGestureHandler::claimGesture(input::Timestamp timestamp, input::GestureType type,
                                     uint32_t fingers)
 {
-    if (type == input::GestureType::Pinch) {
-        // Two- and three-finger pinches stay with the clients (zoom).
-        if (fingers < kLaunchpadPinchFingers || !m_launchpadToggle
-            || (m_dragging && m_dragging()))
-            return false;
-        m_scroll = {};
-        m_pinch = true;
-        m_pinchScale = 1;
-        return true;
-    }
     if (type != input::GestureType::Swipe || fingers < kDeskSwitchFingers)
         return false;
-    m_pinch = false;
     m_scroll = {};
     m_scroll.timeMs = milliseconds(timestamp);
     // Still claimed, so the client under the pointer does not get it either.
@@ -63,10 +52,6 @@ bool WmGestureHandler::claimGesture(input::Timestamp timestamp, input::GestureTy
 void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
                                        const input::GestureUpdate &update)
 {
-    if (m_pinch) {
-        m_pinchScale = update.scale;
-        return;
-    }
     if (m_scroll.ignored)
         return;
     const double previousTimeMs = std::exchange(m_scroll.timeMs, milliseconds(timestamp));
@@ -132,15 +117,8 @@ double WmGestureHandler::catchUp(double delta)
     return delta + madeUp(m_scroll.owedTravel) - before;
 }
 
-void WmGestureHandler::onGestureEnd(input::Timestamp timestamp, bool cancelled)
+void WmGestureHandler::onGestureEnd(input::Timestamp timestamp, bool)
 {
-    if (m_pinch) {
-        m_pinch = false;
-        m_scroll = {};
-        if (!cancelled && m_pinchScale <= kLaunchpadPinchScale && m_launchpadToggle)
-            m_launchpadToggle();
-        return;
-    }
     const bool horizontal = m_scroll.horizontalContinuousGestureStarted;
     const bool vertical = m_scroll.verticalContinuousGestureStarted;
     m_scroll = {};

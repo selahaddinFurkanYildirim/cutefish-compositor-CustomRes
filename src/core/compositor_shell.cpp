@@ -749,8 +749,6 @@ void CompositorShell::initShell()
     dockService->minimizedWindows().hideLaunchpad = [launchpadService] { launchpadService->hide(); };
     if (m_acceleratorDelegate)
         m_acceleratorDelegate->launchpadToggle = [launchpadService] { launchpadService->toggle(); };
-    if (m_gestureHandler)
-        m_gestureHandler->setLaunchpadToggle([launchpadService] { launchpadService->toggle(); });
     auto menuBar = std::make_unique<shell::MenuBar>(
             environment.bus, environment.bus ? base::dbus::Connection::system(mainLoop()) : nullptr,
             &m_shell->tasks(), preferencesFile("shell"));
