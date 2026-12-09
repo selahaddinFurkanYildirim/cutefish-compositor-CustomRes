@@ -408,6 +408,11 @@ bool KeyTranslator::applyRule(Timestamp timestamp, uint32_t code)
 
 void KeyTranslator::onKey(Timestamp timestamp, uint32_t evdevCode, bool pressed)
 {
+    // Num Lock stays on (see XkbTracker): swallow the key so clients never
+    // toggle their own xkb state off numbers.
+    if (evdevCode == KEY_NUMLOCK)
+        return;
+
     const bool passthrough = this->passthrough();
 
     if (isModifier(evdevCode)) {
