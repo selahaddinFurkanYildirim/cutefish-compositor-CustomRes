@@ -16,6 +16,8 @@ namespace cutefish::shell {
 class GtkSettings
 {
 public:
+    static constexpr const char *kModules = "appmenu-gtk-module";
+
     explicit GtkSettings(base::dbus::Connection *bus);
     ~GtkSettings();
 
