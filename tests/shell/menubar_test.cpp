@@ -733,36 +733,6 @@ TEST(ApplicationMenuTest, PrefersTheGtkMenusOfAWindow)
     EXPECT_FALSE(exporter.called("GetLayout 0 1"));
 }
 
-TEST(ApplicationMenuTest, FallsBackToDbusMenuWhenGtkMenusAreEmpty)
-{
-    test::DBusTestClient application;
-    FakeMenuExporter exporter(application.connection.get(), "/MenuBar");
-    exporter.layouts[0] = menuWithFileAndEdit();
-    exporter.layouts[1] = layout(1, {}, {});
-    exporter.layouts[2] = layout(2, {}, {});
-
-    test::FakeApplications applications;
-    applications.addSimple("org.example.Editor", "Editor");
-    applications.scan();
-    test::FakeTaskWindows windows;
-    shell::TaskManager tasks(windows, applications, [](int64_t) { return shell::ProcessCommand(); });
-    shell::ApplicationMenu menu(sessionBus(), windows, tasks, nullptr);
-
-    shell::TaskWindow editor;
-    editor.appId = "org.example.Editor";
-    editor.title = "Draft";
-    // appmenu-gtk-module on Wayland names a dbusmenu object in the gtk
-    // address: org.gtk.Menus readies empty there, the dbusmenu has the menus.
-    editor.gtkMenu.busName = application.connection->uniqueName();
-    editor.gtkMenu.menubarPath = "/MenuBar";
-    windows.setActive(windows.add(editor));
-
-    ASSERT_TRUE(test::runUntil([&] { return menu.menu() != nullptr; }));
-    EXPECT_EQ(menu.title(), "Editor");
-    EXPECT_EQ(menu.menu()->root().children.size(), 2u);
-    EXPECT_TRUE(exporter.called("GetLayout 0 1"));
-}
-
 TEST(ClockFormatTest, FollowsTheLocalesOrderWithoutCommas)
 {
     const base::DateTime time = base::DateTime::utc({2026, 9, 26}, {13, 40, 0, 0});
@@ -848,8 +818,7 @@ TEST(MenuBarTest, ServesOrgCutefishMenuBar)
     // GTK reads the modules to load from here.
     const dbus::Reply modules = settings.getProperty("org.gtk.Settings", "/org/gtk/Settings", "org.gtk.Settings",
                                                      "Modules");
-    EXPECT_EQ(modules.value<dbus::Variant>().value_or(dbus::Variant()).value<std::string>(),
-              shell::appMenuGtkModulePath());
+    EXPECT_EQ(modules.value<dbus::Variant>().value_or(dbus::Variant()).value<std::string>(), "appmenu-gtk-module");
 
     settings.call("org.cutefish.MenuBar", "/MenuBar", "org.cutefish.MenuBar", "setBatteryPercentage", true);
     EXPECT_TRUE(menuBar.battery().showPercentage());

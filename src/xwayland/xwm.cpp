@@ -36,7 +36,6 @@
 #include "fd_watch.h"
 #include "input/seat.h"
 #include "selection_bridge.h"
-#include "shell/menubar/gtk_settings.h"
 #include "surface_association.h"
 #include "wm/toplevel_event_handler.h"
 #include "wm/window.h"
@@ -651,15 +650,12 @@ void Xwm::publishResources()
     if (!m_xsettings)
         return;
     const int windowScale = std::max(1, int(std::floor(m_scale)));
-    std::vector<std::pair<const char *, std::variant<int32_t, std::string>>> settings = {
+    const std::pair<const char *, std::variant<int32_t, std::string>> settings[] = {
             {"Gdk/UnscaledDPI", dpi * 1024 / windowScale},
             {"Gdk/WindowScalingFactor", windowScale},
             {"Gtk/CursorThemeName", cursorTheme},
             {"Gtk/CursorThemeSize", cursorSize},
             {"Xft/DPI", dpi * 1024}};
-    // X11 GTK apps read gtk-modules from here rather than org.gtk.Settings.
-    if (const std::string modules = shell::appMenuGtkModulePath(); !modules.empty())
-        settings.emplace_back("Gtk/Modules", modules);
     std::string data;
     auto append = [&data](auto value) {
         data.append(reinterpret_cast<const char *>(&value), sizeof(value));
