@@ -613,7 +613,8 @@ TEST_F(DeskAnimationTest, ASwipeFollowsTheFingersAndLandsOnTheNearestDesk)
         input.onPointerGestureUpdate(at(now), input::GestureType::Swipe, travel * 5, travel, 1, 0);
     };
 
-    EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 4));
+    EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 2));
+    EXPECT_TRUE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 4));
     EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Pinch, 3));
 
     input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 3);
@@ -764,11 +765,11 @@ TEST_F(DeskAnimationTest, ASwipeWarmsUpAsItStartsUnlessItIsIgnored)
 
     EXPECT_TRUE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 3));
     EXPECT_EQ(1, warmUps);
-    EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 4));
-    EXPECT_EQ(1, warmUps);
+    EXPECT_TRUE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 4));
+    EXPECT_EQ(2, warmUps);
     dragging = true;
     EXPECT_TRUE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 3));
-    EXPECT_EQ(1, warmUps);
+    EXPECT_EQ(2, warmUps);
 }
 
 TEST_F(DeskAnimationTest, ASingleDeskIgnoresTheSwipe)

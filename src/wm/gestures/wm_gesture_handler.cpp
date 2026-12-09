@@ -48,7 +48,7 @@ bool WmGestureHandler::claimGesture(input::Timestamp timestamp, input::GestureTy
         m_pinchScale = 1;
         return true;
     }
-    if (type != input::GestureType::Swipe || fingers != kDeskSwitchFingers)
+    if (type != input::GestureType::Swipe || fingers < kDeskSwitchFingers)
         return false;
     m_pinch = false;
     m_scroll = {};
