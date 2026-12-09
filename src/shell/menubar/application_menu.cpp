@@ -26,10 +26,7 @@ ApplicationMenu::ApplicationMenu(base::dbus::Connection *bus, TaskWindows &windo
     , m_registrar(registrar)
 {
     m_pendingTimer.setSingleShot(true);
-    m_pendingTimer.onTimeout = [this] {
-        if (!m_pendingKey.empty())
-            commit(m_pendingTitle, nullptr);
-    };
+    m_pendingTimer.onTimeout = [this] { pendingTimedOut(); };
     m_updateTimer.setSingleShot(true);
     m_updateTimer.onTimeout = [this] {
         update();
@@ -121,6 +118,7 @@ ApplicationMenu::Import *ApplicationMenu::importFor(const Address &address)
         return &it->second;
 
     Import &import = m_imports[key];
+    import.address = address;
     std::string service;
     if (address.gtk.hasMenus()) {
         service = address.gtk.busName;
@@ -169,6 +167,14 @@ void ApplicationMenu::onImported(const std::string &key, int32_t id)
             import.menu->prepare(child);
     }
 
+    if (key == m_pendingKey && !import.dbusFallback && import.address.gtk.hasMenus()
+        && import.menu->root().children.empty()) {
+        // A gtk address can name a dbusmenu object instead (appmenu-gtk-module
+        // on Wayland): org.gtk.Menus readies empty there, so retry the same
+        // bus and path as a dbusmenu before showing only the title.
+        if (tryDbusFallback(import.address))
+            return;
+    }
     if (key == m_pendingKey)
         commitPending();
 }
@@ -262,10 +268,40 @@ void ApplicationMenu::update()
     const std::string key = importKey(address);
     m_pendingKey = key;
     m_pendingTitle = title;
+    m_pendingAddress = address;
     if (key != previousPending)
         m_pendingTimer.start(kPendingMenuTimeout);
     else if (m_title != title)
         commit(title, nullptr);
+}
+
+bool ApplicationMenu::tryDbusFallback(const Address &address)
+{
+    if (address.gtk.menubarPath.empty())
+        return false;
+    const Address fallback{{}, address.gtk.busName, address.gtk.menubarPath};
+    Import *import = importFor(fallback);
+    if (!import)
+        return false;
+    import->dbusFallback = true;
+    m_pendingKey = importKey(fallback);
+    m_pendingAddress = fallback;
+    if (import->ready)
+        commitPending();
+    else
+        m_pendingTimer.start(kPendingMenuTimeout);
+    return true;
+}
+
+void ApplicationMenu::pendingTimedOut()
+{
+    if (m_pendingKey.empty())
+        return;
+    const auto it = m_imports.find(m_pendingKey);
+    if ((it == m_imports.end() || !it->second.dbusFallback) && m_pendingAddress.gtk.hasMenus()
+        && tryDbusFallback(m_pendingAddress))
+        return;
+    commit(m_pendingTitle, nullptr);
 }
 
 void ApplicationMenu::commitPending()

@@ -53,16 +53,18 @@ public:
     base::Signal<int32_t> activationRequested;
 
 private:
-    struct Import {
-        std::unique_ptr<compositor::MenuModel> menu;
-        bool ready = false;
-        std::vector<base::Subscription> subscriptions;
-    };
-
     struct Address {
         compositor::GtkMenuAddress gtk;
         std::string service;
         std::string path;
+    };
+
+    struct Import {
+        std::unique_ptr<compositor::MenuModel> menu;
+        bool ready = false;
+        bool dbusFallback = false;
+        Address address;
+        std::vector<base::Subscription> subscriptions;
     };
 
     // Empty for no menu.
@@ -78,6 +80,8 @@ private:
     void commit(const std::string &title, compositor::MenuModel *menu,
                 std::shared_ptr<compositor::MenuModel> held = nullptr);
     void commitPending();
+    void pendingTimedOut();
+    bool tryDbusFallback(const Address &address);
     std::string applicationTitle() const;
 
     base::dbus::Connection *m_bus;
@@ -94,6 +98,7 @@ private:
     std::map<std::string, base::dbus::NameWatch> m_serviceWatches;
     std::string m_pendingKey;
     std::string m_pendingTitle;
+    Address m_pendingAddress;
     base::Timer m_pendingTimer;
     base::Timer m_updateTimer;
     std::vector<base::Subscription> m_subscriptions;
