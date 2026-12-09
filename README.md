@@ -56,6 +56,18 @@ the next boot, falling back to a native mode if it no longer scans out.
 hand-written apply files. Custom modes can be offered on hardware that
 cannot scan them out; the test commit is what decides.
 
+## Shortcuts and gestures
+
+- **Ctrl+Left / Ctrl+Right** switch to the desk on the left/right, next to
+  the Meta+[ / Meta+] bindings.
+- **Three- or four-finger swipe** left/right switches desks; swipe up
+  opens the overview and swipe down closes it again.
+- **Four-finger pinch-in** toggles the Launchpad, like macOS. This needs a
+  touchpad and libinput combination that reports multi-finger pinches;
+  two-finger pinches stay with applications for zooming.
+- **Num Lock is always on**, so the keypad always types numbers. Pressing
+  the Num Lock key does nothing.
+
 ## Open-source references
 
 Parts of the compositor were written with an open-source project as their
