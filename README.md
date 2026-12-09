@@ -35,6 +35,17 @@ cutefish-compositor --custom-mode 1920x1200@60 --custom-mode 2560x1440@144
 CUTEFISH_CUSTOM_MODES="1920x1200@60,2560x1440@144" cutefish-compositor
 ```
 
+To offer custom modes at every login, export the variable from the session
+launcher before it hands over to the session supervisor. With sudo, add this
+line to `/usr/bin/cutefish-wayland-session` right before its `exec` line:
+
+```sh
+export CUTEFISH_CUSTOM_MODES="1920x1200@60,2560x1440@144"
+exec /usr/bin/cutefish-session "$@"
+```
+
+Then start a new session for the modes to be offered.
+
 They appear in the display settings and in `displayctl list` like native
 modes. Applying one is first tested against the hardware with an atomic
 `TEST_ONLY` commit: a timing the GPU or panel rejects fails the operation
