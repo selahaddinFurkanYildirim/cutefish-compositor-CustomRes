@@ -84,7 +84,36 @@ TEST(CompositorOptionsTest, RejectsInvalidValues)
     EXPECT_FALSE(parse({"--no-drm", "--headless-outputs", "17"}));
     EXPECT_FALSE(parse({"--ready-fd", "2"}));
     EXPECT_FALSE(parse({"--ready-fd", "x"}));
+    EXPECT_FALSE(parse({"--custom-mode", "1920x"}));
+    EXPECT_FALSE(parse({"--custom-mode", "1920x1080@0"}));
     EXPECT_TRUE(parse({"--headless-outputs", "0"}));
+}
+
+TEST(CompositorOptionsTest, ReadsCustomModesFromFlagsAndEnvironment)
+{
+    const auto flagged = parse({"--custom-mode", "1920x1200@60",
+                                "--custom-mode=2560x1440@144"});
+    ASSERT_TRUE(flagged);
+    EXPECT_EQ(flagged->customModes,
+              (std::vector<display::CustomModeSpec> {{1920, 1200, 60000},
+                                                     {2560, 1440, 144000}}));
+
+    const char *previous = std::getenv("CUTEFISH_CUSTOM_MODES");
+    const std::string saved = previous ? previous : "";
+    setenv("CUTEFISH_CUSTOM_MODES", "1680x1050@75, bogus", 1);
+    const auto fromEnvironment = parse({});
+    ASSERT_TRUE(fromEnvironment);
+    EXPECT_EQ(fromEnvironment->customModes,
+              (std::vector<display::CustomModeSpec> {{1680, 1050, 75000}}));
+    // A flag wins over the environment.
+    const auto both = parse({"--custom-mode", "1024x768"});
+    ASSERT_TRUE(both);
+    EXPECT_EQ(both->customModes,
+              (std::vector<display::CustomModeSpec> {{1024, 768, 60000}}));
+    if (previous)
+        setenv("CUTEFISH_CUSTOM_MODES", saved.c_str(), 1);
+    else
+        unsetenv("CUTEFISH_CUSTOM_MODES");
 }
 
 TEST(CompositorOptionsTest, TakesTheReadyDescriptor)

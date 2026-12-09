@@ -207,6 +207,8 @@ add_library(cutefish-display STATIC
     src/display/display_configuration_controller.h
     src/display/display_configurator.cpp
     src/display/display_configurator.h
+    src/display/custom_mode.cpp
+    src/display/custom_mode.h
     src/display/display_configuration_validator.cpp
     src/display/display_configuration_validator.h
     src/display/display_identity.cpp
@@ -818,6 +820,8 @@ add_library(cutefish-backend STATIC
     src/backend/drm/plane_assignment.h
     src/backend/drm/drm_cursor.cpp
     src/backend/drm/drm_cursor.h
+    src/backend/drm/drm_custom_mode.cpp
+    src/backend/drm/drm_custom_mode.h
     src/backend/drm/scanout_controller.cpp
     src/backend/drm/scanout_controller.h
     src/backend/drm/drm_framebuffer.cpp
@@ -836,7 +840,7 @@ add_library(cutefish-backend STATIC
     src/backend/input/touchpad_contacts.h
 )
 target_link_libraries(cutefish-backend
-    PUBLIC cutefish-core cutefish-render cutefish-input cutefish-mouse-settings PkgConfig::Libdrm
+    PUBLIC cutefish-core cutefish-display cutefish-render cutefish-input cutefish-mouse-settings PkgConfig::Libdrm
     PRIVATE PkgConfig::Libseat PkgConfig::Gbm PkgConfig::Libinput PkgConfig::Libudev
 )
 set_target_properties(cutefish-backend PROPERTIES POSITION_INDEPENDENT_CODE ON)

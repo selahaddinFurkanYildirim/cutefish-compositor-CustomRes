@@ -4,6 +4,7 @@
 
 #include "core/compositor_options.h"
 
+#include <cstdlib>
 #include <fcntl.h>
 
 #include "base/command_line.h"
@@ -51,6 +52,10 @@ std::optional<CompositorOptions> CompositorOptions::parse(int argc, char **argv)
     parser.addOption({"display-config-service",
                       "Session D-Bus name for native display configuration.", "name",
                       "org.cutefish.DisplayConfig"});
+    parser.addOption({"custom-mode",
+                      "Offer a generated CVT resolution beside the EDID modes, e.g. "
+                      "1920x1200@60 (repeatable; or CUTEFISH_CUSTOM_MODES).",
+                      "mode"});
 #ifdef CUTEFISH_ENABLE_XWAYLAND
     parser.addOption({"xwayland", "Enable the X11 frontend (enabled by default)."});
     parser.addOption({"no-xwayland", "Disable the X11 frontend; overrides --xwayland."});
@@ -126,6 +131,24 @@ std::optional<CompositorOptions> CompositorOptions::parse(int argc, char **argv)
 #endif
     options.xwaylandReadyFile = parser.value("xwayland-ready-file");
     options.logRules = parser.value("log-rules");
+
+    // A flag the user typed must parse; the environment variable is
+    // best-effort, as one typo there must not keep the session from starting.
+    const auto customModes = parser.values("custom-mode");
+    if (!customModes.empty()) {
+        for (const std::string &value : customModes) {
+            const auto spec = display::parseCustomModeSpec(value);
+            if (!spec) {
+                CF_CRITICAL(base::LogCategory::defaultCategory())
+                        << "Invalid --custom-mode '" << value
+                        << "'; expected WIDTHxHEIGHT[@Hz], e.g. 1920x1200@60";
+                return std::nullopt;
+            }
+            options.customModes.push_back(*spec);
+        }
+    } else if (const char *environment = std::getenv("CUTEFISH_CUSTOM_MODES")) {
+        options.customModes = display::parseCustomModeSpecs(environment);
+    }
 
     return options;
 }

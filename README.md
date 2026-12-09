@@ -24,6 +24,27 @@ sudo make install
 
 Pass `-DBUILD_TESTING=ON` to build the tests.
 
+## Custom resolutions
+
+Modes the monitor does not advertise can be generated with VESA CVT
+reduced blanking and offered beside the EDID modes on every connector:
+
+```bash
+cutefish-compositor --custom-mode 1920x1200@60 --custom-mode 2560x1440@144
+# or, comma-separated:
+CUTEFISH_CUSTOM_MODES="1920x1200@60,2560x1440@144" cutefish-compositor
+```
+
+They appear in the display settings and in `displayctl list` like native
+modes. Applying one is first tested against the hardware with an atomic
+`TEST_ONLY` commit: a timing the GPU or panel rejects fails the operation
+and keeps the previous mode, rather than leaving a black screen. A mode
+applied this way is saved in `display.json` and restored (and re-tested) at
+the next boot, falling back to a native mode if it no longer scans out.
+`displayctl custom 1920x1200@60` prints the generated timing as JSON for
+hand-written apply files. Custom modes can be offered on hardware that
+cannot scan them out; the test commit is what decides.
+
 ## Open-source references
 
 Parts of the compositor were written with an open-source project as their
