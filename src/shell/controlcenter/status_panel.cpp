@@ -29,28 +29,29 @@ namespace cutefish::shell {
 using namespace status_panel;
 
 static constexpr double kTitleFontSize = 10.5 * 4 / 3;
-static constexpr double kBadgeSize = 28;
-static constexpr double kGlyphSize = 16;
 static constexpr double kRowSpacing = 12;
-static constexpr double kListSpacing = 2;
-static constexpr double kMinimumRowHeight = 36;
-static constexpr double kBadgeInset = (kMinimumRowHeight - kBadgeSize) / 2;
 static constexpr double kFooterGap = 14;
-static constexpr int kDemiBold = 600;
 static constexpr ui::Color kLightArtwork = ui::Color::rgb(0x383838);
 static constexpr ui::Color kWhite = ui::Color::rgb(0xFFFFFF);
-// NetworkManager scans rarely while connected, so an open list asks for more.
-static constexpr std::chrono::milliseconds kScanInterval {15000};
 
-static double descent(const ui::Label *label)
+double status_panel::descent(const ui::Label *label)
 {
     return label->sizeHint().height - label->baselineOffset();
 }
 
-static double windowScale(const ui::View *view)
+double status_panel::windowScale(const ui::View *view)
 {
     const ui::Window *window = view->window();
     return window && window->scale() > 0 ? window->scale() : 1;
+}
+
+static double panelRowRadius(const ui::View *view)
+{
+    for (const ui::View *ancestor = view; ancestor; ancestor = ancestor->parent()) {
+        if (const auto *panel = dynamic_cast<const StatusPanelView *>(ancestor))
+            return panel->rowRadius();
+    }
+    return kBackgroundRadius;
 }
 
 static bool insideRect(const ui::RectF &rect, const ui::PointF &point)
@@ -58,9 +59,9 @@ static bool insideRect(const ui::RectF &rect, const ui::PointF &point)
     return point.x >= 0 && point.y >= 0 && point.x < rect.width && point.y < rect.height;
 }
 
-static ui::Color rowColor(bool pressed, bool hovered)
+static ui::Color rowColor(const ui::View *row, bool pressed, bool hovered)
 {
-    const ui::Color surface = panel::statusSurfaceColor();
+    const ui::Color surface = panel::statusSurfaceColor(row);
     if (pressed)
         return panel::on(surface, 0.14);
     return hovered ? panel::on(surface, 0.08) : ui::Color {0, 0, 0, 0};
@@ -182,13 +183,15 @@ double PanelRow::heightForWidth(double) const
 
 void PanelRow::layout()
 {
-    const ui::Theme &theme = ui::Theme::current();
+    const ui::Theme &theme = panel::palette(this);
     const bool white = theme.darkMode || m_active;
-    m_glyph->setColor(white ? kWhite : kLightArtwork);
-    m_artwork->setTint(white ? kWhite : kLightArtwork);
-    m_lock->setColor(panel::secondaryTextColor());
-    m_detail->setColor(panel::secondaryTextColor());
-    m_trailing->setColor(panel::secondaryTextColor());
+    m_label->setColor(panel::ink(this));
+    const ui::Color ink = m_active ? panel::moduleOnGlyphColor(this) : white ? kWhite : kLightArtwork;
+    m_glyph->setColor(ink);
+    m_artwork->setTint(ink);
+    m_lock->setColor(panel::secondaryTextColor(this));
+    m_detail->setColor(panel::secondaryTextColor(this));
+    m_trailing->setColor(panel::secondaryTextColor(this));
 
     const double inset = kRowMargin - kBackgroundMargin + kRowInset;
     const double height = geometry().height;
@@ -228,11 +231,11 @@ void PanelRow::layout()
 void PanelRow::paint(ui::Painter &painter)
 {
     const bool enabled = m_rowEnabled && isEnabled();
-    const ui::Color background = rowColor(enabled && m_pressed, enabled && isHovered());
+    const ui::Color background = rowColor(this, enabled && m_pressed, enabled && isHovered());
     if (background.a > 0)
-        painter.fillRoundedRect(localRect(), kBackgroundRadius, background);
-    const ui::Color surface = panel::statusSurfaceColor();
-    const ui::Color badge = m_active ? ui::Theme::current().highlight
+        painter.fillRoundedRect(localRect(), panelRowRadius(this), background);
+    const ui::Color surface = panel::statusSurfaceColor(this);
+    const ui::Color badge = m_active ? panel::moduleOnColor(this)
                                      : panel::on(surface, panel::isDark(surface) ? 0.16 : 0.12);
     const double inset = kRowMargin - kBackgroundMargin + kRowInset;
     const ui::RectF slot {inset, (geometry().height - kBadgeSize) / 2, kBadgeSize, kBadgeSize};
@@ -266,17 +269,22 @@ void PanelRow::pointerRelease(const ui::PointerEvent &event)
 class StatusPanelView::SettingsLink final : public ui::View
 {
 public:
+    // Beside separate modules the link ends in an ellipsis: it opens a
+    // window.
     explicit SettingsLink(std::string text)
+        : m_ellipsis(panel::separateModules())
     {
-        m_label = addChild<ui::Label>(std::move(text));
+        m_label = addChild<ui::Label>(shown(std::move(text)));
         setTracksHover(true);
     }
 
     void setText(std::string text)
     {
-        m_label->setText(std::move(text));
+        m_label->setText(shown(std::move(text)));
         requestLayout();
     }
+
+    const std::string &text() const { return m_label->text(); }
 
     double capHeight() const { return m_label->capHeight(); }
     // Both in the link's parent coordinates.
@@ -296,9 +304,9 @@ protected:
 
     void paint(ui::Painter &painter) override
     {
-        const ui::Color background = rowColor(m_pressed, isHovered());
+        const ui::Color background = rowColor(this, m_pressed, isHovered());
         if (background.a > 0)
-            painter.fillRoundedRect(localRect(), kBackgroundRadius, background);
+            painter.fillRoundedRect(localRect(), panelRowRadius(this), background);
     }
 
     void hoverChanged() override { requestPaint(); }
@@ -324,11 +332,15 @@ protected:
 private:
     void placeLabel()
     {
+        m_label->setColor(panel::ink(this));
         const double inset = kHorizontalPadding - kBackgroundMargin;
         m_label->setGeometry({inset, m_labelTop, geometry().width - 2 * inset, m_label->sizeHint().height});
     }
 
+    std::string shown(std::string text) const { return m_ellipsis ? std::move(text) + "…" : text; }
+
     ui::Label *m_label;
+    bool m_ellipsis;
     double m_labelTop = 0;
     bool m_pressed = false;
 };
@@ -337,12 +349,16 @@ StatusPanelView::StatusPanelView(std::string title, std::string settingsText, st
                                  ControlCenterServices &services)
     : m_services(services)
     , m_settingsPage(std::move(settingsPage))
+    , m_separate(panel::separateModules())
 {
     m_clip = addChild<ui::View>();
     m_clip->setClipsChildren(true);
     m_body = m_clip->addChild<ui::View>();
     m_title = m_clip->addChild<ui::Label>(std::move(title));
     m_title->setFontSize(kTitleFontSize);
+    // Beside separate modules a page's title is as heavy as theirs are.
+    if (m_separate)
+        m_title->setWeight(kDemiBold);
     m_title->setElide(ui::Label::Elide::Right);
     m_detail = m_clip->addChild<ui::Label>();
     m_detail->setVisible(false);
@@ -362,11 +378,24 @@ ui::View *StatusPanelView::settingsLink() const
     return m_link;
 }
 
+const std::string &StatusPanelView::settingsText() const
+{
+    return m_link->text();
+}
+
 void StatusPanelView::setTitles(std::string title, std::string settingsText)
 {
     m_title->setText(std::move(title));
     m_link->setText(std::move(settingsText));
     requestLayout();
+}
+
+void StatusPanelView::setRowRadius(double radius)
+{
+    if (radius == m_rowRadius)
+        return;
+    m_rowRadius = radius;
+    requestPaint();
 }
 
 void StatusPanelView::setTitleDetail(std::string detail)
@@ -531,12 +560,13 @@ void StatusPanelView::layout()
         headerRight -= size.width + kSectionSpacing;
     }
     if (m_detail->isVisible()) {
-        m_detail->setColor(panel::secondaryTextColor());
+        m_detail->setColor(panel::secondaryTextColor(this));
         const double width = m_detail->sizeHint().width;
         m_detail->setGeometry({headerRight - width, alignedLabelTop(m_detail, textBaseline, scale), width,
                                m_detail->sizeHint().height});
         headerRight -= width + kSectionSpacing;
     }
+    m_title->setColor(panel::ink(this));
     m_title->setGeometry({headerX, alignedLabelTop(m_title, textBaseline, scale),
                           std::max(0.0, headerRight - headerX), m_title->sizeHint().height});
 
@@ -555,552 +585,7 @@ void StatusPanelView::layout()
 void StatusPanelView::paint(ui::Painter &painter)
 {
     painter.fillRect({kHorizontalPadding, footerLineY(), panelWidth() - 2 * kHorizontalPadding, 1},
-                     panel::textColor(0.08));
-}
-
-class Separator final : public ui::View
-{
-protected:
-    void paint(ui::Painter &painter) override { painter.fillRect(localRect(), panel::textColor(0.08)); }
-};
-
-class PanelRowList final : public ui::View
-{
-public:
-    double heightForWidth(double) const override
-    {
-        double height = 0;
-        int count = 0;
-        for (const auto &child : children()) {
-            if (!child->isVisible())
-                continue;
-            height += child->heightForWidth(kWidth);
-            ++count;
-        }
-        return count > 0 ? height + (count - 1) * kListSpacing : 0;
-    }
-
-protected:
-    void layout() override
-    {
-        double y = 0;
-        for (const auto &child : children()) {
-            if (!child->isVisible())
-                continue;
-            const double height = child->heightForWidth(kWidth);
-            child->setGeometry({kBackgroundMargin, y, geometry().width - 2 * kBackgroundMargin, height});
-            y += height + kListSpacing;
-        }
-    }
-};
-
-NetworkPanel::NetworkPanel(ControlCenterServices &services)
-    : StatusPanelView(tr("Wi-Fi"), tr("Wi-Fi Settings"), "wlan", services)
-{
-    m_switch = addChild<ui::Switch>();
-    m_switch->setPadding({0, 0, 0, 0});
-    m_switch->setLayoutHints({.preferredHeight = kHeaderHeight});
-    m_switch->onToggled = [this](bool checked) {
-        this->services().enableWireless(checked);
-        if (checked)
-            this->services().requestScan();
-    };
-    setAccessory(m_switch);
-
-    m_separator = body()->addChild<Separator>();
-    m_scroll = body()->addChild<ui::ScrollView>();
-    m_scroll->setScrollDirections(false, true);
-    m_list = m_scroll->setContent<PanelRowList>();
-    m_hotspot = m_list->addChild<PanelRow>();
-    m_hotspot->setGlyph("network-wireless-hotspot");
-    m_hotspot->setActive(true);
-    m_hotspot->setBold(true);
-    m_hotspot->setDetail(tr("Hotspot"));
-    m_hotspot->onClicked = [this] { this->services().stopHotspot(); };
-
-    m_scanTimer.setInterval(kScanInterval);
-    m_scanTimer.onTimeout = [this] { this->services().requestScan(); };
-    refresh();
-}
-
-NetworkPanel::~NetworkPanel() = default;
-
-void NetworkPanel::opened()
-{
-    setShownForScans(true);
-    if (services().wirelessEnabled())
-        services().requestScan();
-}
-
-void NetworkPanel::retranslate()
-{
-    setTitles(tr("Wi-Fi"), tr("Wi-Fi Settings"));
-    m_hotspot->setDetail(tr("Hotspot"));
-    refresh();
-}
-
-void NetworkPanel::setShownForScans(bool shown)
-{
-    if (shown && services().wirelessEnabled())
-        m_scanTimer.start();
-    else
-        m_scanTimer.stop();
-}
-
-void NetworkPanel::refresh()
-{
-    ControlCenterServices &services = this->services();
-    m_switch->setEnabled(services.wirelessHardwareEnabled());
-    m_switch->setChecked(services.wirelessEnabled());
-    setShownForScans(isShown());
-
-    m_hotspot->setVisible(services.hotspotActive());
-    m_hotspot->setText(services.hotspotName());
-
-    std::vector<WirelessNetwork> networks = services.wirelessNetworks();
-    if (networks != m_networks) {
-        while (m_rows.size() > networks.size()) {
-            m_list->takeChild(m_rows.back());
-            m_rows.pop_back();
-        }
-        while (m_rows.size() < networks.size()) {
-            PanelRow *row = m_list->addChild<PanelRow>();
-            const size_t index = m_rows.size();
-            row->onClicked = [this, index] {
-                if (index >= m_networks.size())
-                    return;
-                if (this->services().activateNetwork(m_networks[index]) && onCloseRequested)
-                    onCloseRequested();
-            };
-            m_rows.push_back(row);
-        }
-        for (size_t i = 0; i < networks.size(); ++i) {
-            const WirelessNetwork &network = networks[i];
-            PanelRow *row = m_rows[i];
-            const bool connected = network.state == WirelessNetwork::State::Activated;
-            row->setGlyph(network.icon);
-            row->setText(network.name);
-            row->setActive(connected);
-            row->setBold(connected);
-            row->setBusy(network.state == WirelessNetwork::State::Activating);
-            row->setLocked(network.security != WirelessNetwork::Security::None
-                           && network.security != WirelessNetwork::Security::Unknown);
-            row->setRowEnabled(connected || network.state == WirelessNetwork::State::Deactivated);
-        }
-        m_networks = std::move(networks);
-        m_list->requestLayout();
-    }
-    setBodyVisible(services.wirelessEnabled() && (!m_networks.empty() || services.hotspotActive()));
-    contentChanged();
-}
-
-double NetworkPanel::listHeight() const
-{
-    return m_list->heightForWidth(kWidth);
-}
-
-static constexpr double kHeaderLineGap = 14;
-
-double NetworkPanel::listLead() const
-{
-    return kHeaderLineGap - kHorizontalPadding + 1 + kHeaderLineGap - kBadgeInset;
-}
-
-double NetworkPanel::bodyInkInset() const
-{
-    return kBadgeInset;
-}
-
-double NetworkPanel::bodyHeight() const
-{
-    const bool listed = !m_networks.empty() || services().hotspotActive();
-    return listed ? listLead() + std::min(listHeight(), std::max(0.0, bodyMaximumHeight() - listLead())) : 0;
-}
-
-void NetworkPanel::layoutBody(double top)
-{
-    const bool listed = !m_networks.empty() || services().hotspotActive();
-    m_scroll->setVisible(listed);
-    m_separator->setVisible(listed);
-    const double baseline = top - kHorizontalPadding;
-    const double lineY = snapToDevice(baseline + kHeaderLineGap, windowScale(this));
-    m_separator->setGeometry({kHorizontalPadding, lineY, panelWidth() - 2 * kHorizontalPadding, 1});
-    const double height = std::min(listHeight(), std::max(0.0, bodyMaximumHeight() - listLead()));
-    m_scroll->setGeometry({0, top + listLead(), panelWidth(), height});
-}
-
-VolumePanel::VolumePanel(ControlCenterServices &services)
-    : StatusPanelView(tr("Sound"), tr("Sound Settings"), "sound", services)
-{
-    m_noOutput = body()->addChild<ui::Label>(tr("No output device"));
-    m_slider = body()->addChild<LevelSlider>();
-    m_slider->setRange(0, 1, 0.01);
-    m_slider->onMoved = [this](double value) {
-        if (!this->services().hasSink())
-            return;
-        this->services().setVolume(value);
-        this->services().setMuted(value == 0);
-    };
-    // TRANSLATORS: the heading above the list of sound output devices.
-    m_heading = body()->addChild<ui::Label>(tr("Output"));
-    m_heading->setWeight(kDemiBold);
-    m_separator = body()->addChild<Separator>();
-    refresh();
-}
-
-VolumePanel::~VolumePanel() = default;
-
-void VolumePanel::retranslate()
-{
-    setTitles(tr("Sound"), tr("Sound Settings"));
-    m_noOutput->setText(tr("No output device"));
-    // TRANSLATORS: the heading above the list of sound output devices.
-    m_heading->setText(tr("Output"));
-    refresh();
-}
-
-void VolumePanel::refresh()
-{
-    ControlCenterServices &services = this->services();
-    const bool sink = services.hasSink();
-    m_noOutput->setVisible(!sink);
-    m_slider->setVisible(sink);
-    m_slider->setValue(sink ? services.volume() : 0);
-    m_slider->setIcon(panel::artwork(volumeIconName(sink, services.volume()), false));
-
-    std::vector<AudioOutput> outputs = services.outputs();
-    if (outputs != m_outputs) {
-        while (m_rows.size() > outputs.size()) {
-            body()->takeChild(m_rows.back());
-            m_rows.pop_back();
-        }
-        while (m_rows.size() < outputs.size()) {
-            PanelRow *row = body()->addChild<PanelRow>();
-            row->setGlyph("audio-volume-high");
-            const size_t index = m_rows.size();
-            row->onClicked = [this, index] {
-                if (index < m_outputs.size() && !m_outputs[index].isDefault)
-                    this->services().setDefaultOutput(m_outputs[index].id);
-            };
-            m_rows.push_back(row);
-        }
-        for (size_t i = 0; i < outputs.size(); ++i) {
-            m_rows[i]->setText(outputs[i].name);
-            m_rows[i]->setActive(outputs[i].isDefault);
-        }
-        m_outputs = std::move(outputs);
-    }
-    m_heading->setVisible(!m_outputs.empty());
-    contentChanged();
-}
-
-static constexpr double kOutputLineAbove = 14;
-static constexpr double kOutputLineBelow = 10;
-
-double VolumePanel::bodyInkInset() const
-{
-    if (!m_outputs.empty())
-        return kBadgeInset;
-    if (m_slider->isVisible())
-        return 0;
-    return m_noOutput->isVisible() ? descent(m_noOutput) : 0;
-}
-
-double VolumePanel::bodyHeight() const
-{
-    std::vector<double> heights;
-    if (m_noOutput->isVisible())
-        heights.push_back(m_noOutput->sizeHint().height);
-    if (m_slider->isVisible())
-        heights.push_back(LevelSlider::kHeight);
-    if (!m_outputs.empty()) {
-        heights.push_back(kOutputLineAbove - kSectionSpacing + 1 + kOutputLineBelow + m_heading->sizeHint().height);
-        double rows = 0;
-        for (const PanelRow *row : m_rows)
-            rows += row->heightForWidth(kWidth);
-        heights.push_back(rows + (m_rows.size() - 1) * kListSpacing);
-    }
-    double height = 0;
-    for (double value : heights)
-        height += value;
-    return heights.empty() ? 0 : height + (heights.size() - 1) * kSectionSpacing;
-}
-
-void VolumePanel::layoutBody(double top)
-{
-    const double x = kHorizontalPadding;
-    const double width = panelWidth() - 2 * kHorizontalPadding;
-    double y = top;
-    m_noOutput->setColor(panel::secondaryTextColor());
-    m_heading->setColor(panel::secondaryTextColor());
-    if (m_noOutput->isVisible()) {
-        m_noOutput->setGeometry({x, y, width, m_noOutput->sizeHint().height});
-        y += m_noOutput->sizeHint().height + kSectionSpacing;
-    }
-    if (m_slider->isVisible()) {
-        m_slider->setGeometry({x, y, width, LevelSlider::kHeight});
-        y += LevelSlider::kHeight + kSectionSpacing;
-    }
-    m_separator->setVisible(!m_outputs.empty());
-    if (m_outputs.empty())
-        return;
-    const double separator = snapToDevice(y - kSectionSpacing + kOutputLineAbove, windowScale(this));
-    m_separator->setGeometry({x, separator, width, 1});
-    y = separator + 1 + kOutputLineBelow;
-    m_heading->setGeometry({x, y, width, m_heading->sizeHint().height});
-    y += m_heading->sizeHint().height + kSectionSpacing;
-    for (PanelRow *row : m_rows) {
-        const double height = row->heightForWidth(kWidth);
-        row->setGeometry({kBackgroundMargin, y, panelWidth() - 2 * kBackgroundMargin, height});
-        y += height + kListSpacing;
-    }
-}
-
-static std::string deviceArtwork(const std::string &icon)
-{
-    std::string path = icon.empty() ? std::string() : ui::themeIconPath(icon, int(kGlyphSize));
-    if (path.empty())
-        path = ui::themeIconPath("bluetooth", int(kGlyphSize));
-    return path;
-}
-
-static constexpr std::chrono::milliseconds kRequestTimeout {5000};
-
-BluetoothPanel::BluetoothPanel(ControlCenterServices &services)
-    : StatusPanelView(tr("Bluetooth"), tr("Bluetooth Settings"), "bluetooth", services)
-{
-    m_switch = addChild<ui::Switch>();
-    m_switch->setPadding({0, 0, 0, 0});
-    m_switch->setLayoutHints({.preferredHeight = kHeaderHeight});
-    m_switch->onToggled = [this](bool checked) {
-        // BlueZ reports other changes before the adapter's power state follows.
-        m_requested = checked;
-        m_requestTimer.start();
-        this->services().setBluetoothEnabled(checked);
-        refresh();
-    };
-    setAccessory(m_switch);
-
-    m_separator = body()->addChild<Separator>();
-    m_scroll = body()->addChild<ui::ScrollView>();
-    m_scroll->setScrollDirections(false, true);
-    m_list = m_scroll->setContent<PanelRowList>();
-
-    m_requestTimer.setSingleShot(true);
-    m_requestTimer.setInterval(kRequestTimeout);
-    m_requestTimer.onTimeout = [this] {
-        m_requested.reset();
-        refresh();
-    };
-    refresh();
-}
-
-BluetoothPanel::~BluetoothPanel() = default;
-
-void BluetoothPanel::retranslate()
-{
-    setTitles(tr("Bluetooth"), tr("Bluetooth Settings"));
-    refresh();
-}
-
-bool BluetoothPanel::shownEnabled() const
-{
-    return m_requested.value_or(services().bluetoothEnabled());
-}
-
-void BluetoothPanel::refresh()
-{
-    ControlCenterServices &services = this->services();
-    if (m_requested && *m_requested == services.bluetoothEnabled()) {
-        m_requested.reset();
-        m_requestTimer.stop();
-    }
-    m_switch->setChecked(shownEnabled());
-
-    std::vector<BluetoothDevice> devices = services.bluetoothDevices();
-    if (devices != m_devices) {
-        while (m_rows.size() > devices.size()) {
-            m_list->takeChild(m_rows.back());
-            m_rows.pop_back();
-        }
-        while (m_rows.size() < devices.size()) {
-            PanelRow *row = m_list->addChild<PanelRow>();
-            const size_t index = m_rows.size();
-            row->onClicked = [this, index] {
-                if (index < m_devices.size())
-                    this->services().setBluetoothDeviceConnected(m_devices[index].path, !m_devices[index].connected);
-            };
-            m_rows.push_back(row);
-        }
-        for (size_t i = 0; i < devices.size(); ++i) {
-            const BluetoothDevice &device = devices[i];
-            PanelRow *row = m_rows[i];
-            if (i >= m_devices.size() || device.icon != m_devices[i].icon)
-                row->setArtwork(deviceArtwork(device.icon));
-            row->setText(device.name);
-            row->setActive(device.connected);
-            row->setBold(device.connected);
-            row->setBusy(device.busy);
-            row->setRowEnabled(!device.busy);
-            row->setTrailingText(device.batteryPercentage >= 0 ? std::to_string(device.batteryPercentage) + "%"
-                                                               : std::string());
-        }
-        m_devices = std::move(devices);
-        m_list->requestLayout();
-    }
-    setBodyVisible(shownEnabled() && !m_devices.empty());
-    contentChanged();
-}
-
-double BluetoothPanel::listHeight() const
-{
-    return m_list->heightForWidth(kWidth);
-}
-
-double BluetoothPanel::listLead() const
-{
-    return kHeaderLineGap - kHorizontalPadding + 1 + kHeaderLineGap - kBadgeInset;
-}
-
-double BluetoothPanel::bodyInkInset() const
-{
-    return kBadgeInset;
-}
-
-double BluetoothPanel::bodyHeight() const
-{
-    if (m_devices.empty())
-        return 0;
-    return listLead() + std::min(listHeight(), std::max(0.0, bodyMaximumHeight() - listLead()));
-}
-
-void BluetoothPanel::layoutBody(double top)
-{
-    const bool listed = !m_devices.empty();
-    m_separator->setVisible(listed);
-    m_scroll->setVisible(listed);
-    const double baseline = top - kHorizontalPadding;
-    const double lineY = snapToDevice(baseline + kHeaderLineGap, windowScale(this));
-    m_separator->setGeometry({kHorizontalPadding, lineY, panelWidth() - 2 * kHorizontalPadding, 1});
-    const double height = std::min(listHeight(), std::max(0.0, bodyMaximumHeight() - listLead()));
-    m_scroll->setGeometry({0, top + listLead(), panelWidth(), height});
-}
-
-static const char *const kProfiles[] = {"power-saver", "balanced", "performance"};
-static const char *const kProfileNames[] = {trNoop("Power save"), trNoop("Balanced"), trNoop("Performance")};
-
-BatteryPanel::BatteryPanel(ControlCenterServices &services)
-    : StatusPanelView(tr("Battery"), tr("Battery Settings"), "battery", services)
-{
-    m_source = body()->addChild<ui::Label>();
-    m_source->setWrap(true);
-    m_state = body()->addChild<ui::Label>();
-    m_state->setWrap(true);
-    m_separator = body()->addChild<Separator>();
-    m_heading = body()->addChild<ui::Label>(tr("Power Mode"));
-    m_heading->setWeight(kDemiBold);
-    for (size_t i = 0; i < std::size(kProfiles); ++i) {
-        PanelRow *row = body()->addChild<PanelRow>();
-        row->setArtwork(panel::artwork(std::string("power-profile-") + kProfiles[i]));
-        row->setText(tr(kProfileNames[i]));
-        row->onClicked = [this, i] { this->services().setPowerProfile(kProfiles[i]); };
-        m_rows.push_back(row);
-    }
-    refresh();
-}
-
-BatteryPanel::~BatteryPanel() = default;
-
-void BatteryPanel::retranslate()
-{
-    setTitles(tr("Battery"), tr("Battery Settings"));
-    m_heading->setText(tr("Power Mode"));
-    for (size_t i = 0; i < m_rows.size(); ++i)
-        m_rows[i]->setText(tr(kProfileNames[i]));
-    refresh();
-}
-
-void BatteryPanel::refresh()
-{
-    ControlCenterServices &services = this->services();
-    setTitleDetail(std::to_string(services.chargePercent()) + "%");
-    m_source->setText(services.onBattery() ? tr("Power Source: Battery") : tr("Power Source: Power Adapter"));
-    const std::string state = services.batteryStatus();
-    m_state->setText(state);
-    m_state->setVisible(!state.empty());
-    m_profiles = services.powerProfiles();
-    const std::string current = services.powerProfile();
-    for (size_t i = 0; i < m_rows.size(); ++i) {
-        m_rows[i]->setVisible(std::find(m_profiles.begin(), m_profiles.end(), kProfiles[i]) != m_profiles.end());
-        m_rows[i]->setActive(current == kProfiles[i]);
-    }
-    m_heading->setVisible(!m_profiles.empty());
-    m_separator->setVisible(!m_profiles.empty());
-    contentChanged();
-}
-
-double BatteryPanel::bodyInkInset() const
-{
-    if (!m_profiles.empty())
-        return kBadgeInset;
-    return descent(m_state->isVisible() ? m_state : m_source);
-}
-
-double BatteryPanel::bodyHeight() const
-{
-    const double width = kWidth - 2 * kHorizontalPadding;
-    double height = m_source->heightForWidth(width);
-    if (m_state->isVisible())
-        height += 3 + m_state->heightForWidth(width);
-    if (m_profiles.empty())
-        return height;
-    const double margin = std::max(0.0, kSeparatorSpacing - kSectionSpacing);
-    height += kSectionSpacing + margin + 1 + margin;
-    height += kSectionSpacing + m_heading->sizeHint().height;
-    double rows = 0;
-    int count = 0;
-    for (const PanelRow *row : m_rows) {
-        if (!row->isVisible())
-            continue;
-        rows += row->heightForWidth(kWidth);
-        ++count;
-    }
-    if (count > 0)
-        height += kSectionSpacing + rows + (count - 1) * kListSpacing;
-    return height;
-}
-
-void BatteryPanel::layoutBody(double top)
-{
-    const double x = kHorizontalPadding;
-    const double width = kWidth - 2 * kHorizontalPadding;
-    m_source->setColor(panel::secondaryTextColor());
-    m_state->setColor(panel::secondaryTextColor());
-    m_heading->setColor(panel::secondaryTextColor());
-    double y = top;
-    const double sourceHeight = m_source->heightForWidth(width);
-    m_source->setGeometry({x, y, width, sourceHeight});
-    y += sourceHeight;
-    if (m_state->isVisible()) {
-        const double stateHeight = m_state->heightForWidth(width);
-        m_state->setGeometry({x, y + 3, width, stateHeight});
-        y += 3 + stateHeight;
-    }
-    if (m_profiles.empty())
-        return;
-    const double margin = std::max(0.0, kSeparatorSpacing - kSectionSpacing);
-    const double separator = snapToDevice(y + kSectionSpacing + margin, windowScale(this));
-    m_separator->setGeometry({x, separator, width, 1});
-    y = separator + 1 + margin + kSectionSpacing;
-    m_heading->setGeometry({x, y, width, m_heading->sizeHint().height});
-    y += m_heading->sizeHint().height + kSectionSpacing;
-    for (PanelRow *row : m_rows) {
-        if (!row->isVisible())
-            continue;
-        const double height = row->heightForWidth(kWidth);
-        row->setGeometry({kBackgroundMargin, y, kWidth - 2 * kBackgroundMargin, height});
-        y += height + kListSpacing;
-    }
+                     panel::textColor(this, 0.08));
 }
 
 } // namespace cutefish::shell

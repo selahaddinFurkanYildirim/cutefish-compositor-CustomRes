@@ -86,7 +86,7 @@ public:
                                 float alpha) override;
     bool keepsBackdrop(uint64_t scope, uint64_t owner) const override;
     std::optional<base::Rect> keptBackdropChange(uint64_t scope, uint64_t owner) const override;
-    void beginBackdropPass(uint64_t scope, const std::vector<KeptBackdrop> &fresh) override;
+    void beginBackdropPass(uint64_t scope, const std::vector<KeptBackdrop> &kept) override;
     void drawBackgroundBlur(const base::Rect &bounds, int radius, const base::Rect &clip,
                             const GlassParams &glass = {}, const ui::Path &shape = {},
                             uint64_t owner = 0) override;
@@ -133,6 +133,8 @@ public:
     const DmaBufFormats &dmaBufFormats() const override { return m_importer.formats(); }
 
     dev_t dmaBufMainDevice() const override { return m_importer.mainDevice(); }
+
+    dev_t dmaBufScanoutDevice() const override { return m_importer.scanoutDevice(); }
 
     std::shared_ptr<Texture> importDmaBuf(const DmaBufAttributes &attributes) override;
 

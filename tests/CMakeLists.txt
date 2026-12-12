@@ -86,6 +86,7 @@ cutefish_add_test(shell_surface_multi_display_test cutefish-decoration)
 cutefish_add_test(shell_surface_popup_test cutefish-decoration)
 cutefish_add_test(shell_surface_shadow_test cutefish-decoration)
 cutefish_add_test(decoration_test cutefish-decoration)
+cutefish_add_test(decoration_look_test cutefish-decoration)
 cutefish_add_test(text_test cutefish-decoration PkgConfig::TitleText)
 cutefish_add_test(xdg_shell_protocol_test cutefish-wayland-shell cutefish-wayland-input
     cutefish-wayland-private-shell PkgConfig::WaylandClient)
@@ -221,6 +222,7 @@ cutefish_add_test(output_scale_test cutefish-input)
 cutefish_add_test(display_types_test cutefish-display)
 cutefish_add_test(edid_test cutefish-display)
 cutefish_add_test(display_preferences_test cutefish-display)
+cutefish_add_test(look_test cutefish-core)
 cutefish_add_test(recommended_scale_test cutefish-display)
 cutefish_add_test(display_transform_test cutefish-display)
 cutefish_add_test(mirror_transform_test cutefish-display)
@@ -260,10 +262,13 @@ target_compile_definitions(window_visual_toolkit_test PRIVATE
     TOOLKIT_RESIZE_CLIENT="$<TARGET_FILE:toolkit-resize-client>"
     ELECTRON_VISUAL_CLIENT="${CMAKE_CURRENT_SOURCE_DIR}/visuals/electron_client.js")
 add_dependencies(window_visual_toolkit_test toolkit-resize-client)
-set_tests_properties(window_visual_toolkit_test PROPERTIES TIMEOUT 70
+# Its GTK and Electron clients render in software too, and miss their resize
+# deadlines while the other pixel tests share the CPU.
+set_tests_properties(window_visual_toolkit_test PROPERTIES TIMEOUT 70 RUN_SERIAL TRUE
     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;EGL_PLATFORM=surfaceless")
 
 if(CUTEFISH_ENABLE_XWAYLAND)
+    cutefish_add_test(xwayland_runtime_test cutefish-xwayland)
     cutefish_add_test(xwayland_test cutefish-xwayland cutefish-wayland-shell cutefish-wayland-input cutefish-render cutefish-decoration PkgConfig::WaylandClient)
     add_executable(xwayland-startup-fault manual/xwayland_startup_fault.cpp)
     target_compile_definitions(xwayland_test PRIVATE XWAYLAND_FAULT_PATH="$<TARGET_FILE:xwayland-startup-fault>")
@@ -293,6 +298,8 @@ set_tests_properties(image_capture_test PROPERTIES TIMEOUT 15)
 cutefish_add_test(damage_test cutefish-compositor-core)
 cutefish_add_test(damage_pixel_test cutefish-scene cutefish-render)
 set_tests_properties(damage_pixel_test PROPERTIES ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;EGL_PLATFORM=surfaceless")
+cutefish_add_test(kept_blur_pixel_test cutefish-scene cutefish-render)
+set_tests_properties(kept_blur_pixel_test PROPERTIES ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;EGL_PLATFORM=surfaceless")
 cutefish_add_test(damage_gbm_test cutefish-scene cutefish-render PkgConfig::Gbm)
 cutefish_add_test(dmabuf_format_gbm_test cutefish-render PkgConfig::Gbm)
 cutefish_add_test(capture_dmabuf_gbm_test cutefish-render PkgConfig::Gbm PkgConfig::Libdrm)

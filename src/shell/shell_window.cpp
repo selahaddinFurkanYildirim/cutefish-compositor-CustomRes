@@ -138,6 +138,13 @@ ShellWindow::ShellWindow(ShellWindow *parent, ui::EmbeddedWindow *popup)
         // closes the chain from its root.
         if (!*alive)
             return;
+        for (ShellWindow *window = this; window && window->m_parent; window = window->m_parent) {
+            if (window->onDismissed) {
+                window->m_window->closePopups();
+                window->onDismissed();
+                return;
+            }
+        }
         if (ShellWindow *root = this->root(); root && root->m_window)
             root->m_window->closePopups();
     });
@@ -326,6 +333,13 @@ void ShellWindow::setInputRegion(std::optional<base::Region> region)
         commit();
 }
 
+void ShellWindow::setAcceptsInput(bool accepts)
+{
+    setInputRegion(accepts ? std::nullopt : std::optional<base::Region>(base::Region()));
+    if (accepts && m_shown && m_grab)
+        m_shellSurface->grab();
+}
+
 void ShellWindow::setCursor(std::optional<Cursor> cursor)
 {
     if (cursor && !cursor->image.isNull()) {
@@ -357,10 +371,18 @@ void ShellWindow::setBackgroundBlur(const base::Rect &rect, int radius,
 }
 
 void ShellWindow::setBackgroundBlurItems(const std::vector<render::BackdropItem> &items,
-                                         const render::GlassParams &glass)
+                                         const render::GlassParams &glass, const base::RectF &room)
 {
     m_surface->setGlass(glass);
-    m_surface->setBackgroundBlurItems(items);
+    m_surface->setBackgroundBlurItems(items, room);
+    if (m_shown)
+        commit();
+}
+
+void ShellWindow::setContentGlass(const std::vector<render::BackdropItem> &items,
+                                  const render::GlassParams &glass)
+{
+    m_surface->setContentGlass(items, glass);
     if (m_shown)
         commit();
 }
@@ -561,9 +583,18 @@ void ShellWindow::scheduleRender()
         m_shell->renderer()->scheduleRender(this);
 }
 
+void ShellWindow::setUnderParent(bool underParent)
+{
+    m_underParent = underParent;
+    if (wm::Window *window = wmWindow())
+        window->setUnderPanel(underParent);
+}
+
 void ShellWindow::observeWindow()
 {
     wm::Window *window = wmWindow();
+    if (window)
+        window->setUnderPanel(m_underParent);
     if (window == m_observed)
         return;
     if (m_observed)

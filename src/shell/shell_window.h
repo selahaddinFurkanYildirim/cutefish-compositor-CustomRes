@@ -75,6 +75,8 @@ public:
     wm::Window *wmWindow() const;
     wm::WindowRole role() const { return m_metadata.role; }
     bool isPopup() const { return m_parent != nullptr; }
+    // For a popup of a panel: stacked under the panel, which draws over it.
+    void setUnderParent(bool underParent);
 
     void setFocusPolicy(wm::FocusPolicy policy);
     void setPanelBehavior(wm::PanelBehavior behavior);
@@ -105,6 +107,9 @@ public:
     // In window coordinates; nullopt for the whole window, an empty region for
     // none.
     void setInputRegion(std::optional<base::Region> region);
+    // Over the whole window or none of it; a popup that takes input again
+    // takes back the grab a press outside broke.
+    void setAcceptsInput(bool accepts);
 
     // `image.width() / scale` logical pixels with `hotspot` in logical pixels;
     // unset follows the views.
@@ -124,8 +129,13 @@ public:
                            const render::GlassParams &glass = {}, const ui::Path &shape = {});
 
     // In window coordinates; separate rounded glass regions sharing one blur.
+    // `room`: where the items stay as they change, if the blur is to be made
+    // once for all of it.
     void setBackgroundBlurItems(const std::vector<render::BackdropItem> &items,
-                                const render::GlassParams &glass = {});
+                                const render::GlassParams &glass = {}, const base::RectF &room = {});
+
+    // Glass over the window's own content, refracting it.
+    void setContentGlass(const std::vector<render::BackdropItem> &items, const render::GlassParams &glass);
 
     // Its first frame is rendered before the next output frame is composed; a
     // popup whose parent is hidden stays unmapped.
@@ -134,6 +144,9 @@ public:
     bool isShown() const { return m_shown; }
 
     std::function<void()> onCloseRequested;
+    // For a popup whose owner animates it out: a press outside broke the
+    // grab, and the owner, not the toolkit, takes it off screen.
+    std::function<void()> onDismissed;
     base::Signal<> mappedChanged;
     std::function<void()> onFrameProduced;
     std::function<void(bool focused)> onKeyboardFocusChanged;
@@ -193,6 +206,7 @@ private:
     // with the frame's own commit.
     bool m_producing = false;
     wm::Window *m_observed = nullptr;
+    bool m_underParent = false;
     base::Subscription m_outputsChanged;
     // False from the top of the destructor, for callbacks the window manager
     // holds.

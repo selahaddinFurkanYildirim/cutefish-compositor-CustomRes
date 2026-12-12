@@ -59,6 +59,7 @@
 #include "session/session_state.h"
 #include "shell/clipboard/clipboard_history.h"
 #include "shell/clipboard/clipboard_picker.h"
+#include "shell/common/app_launcher.h"
 #include "shell/common/task_manager.h"
 #include "shell/controlcenter/control_center.h"
 #include "shell/dock/dock.h"
@@ -747,8 +748,13 @@ void CompositorShell::initShell()
     dockService->applications().hideLaunchpad = [launchpadService] { launchpadService->hide(); };
     dockService->applications().toggleLaunchpad = [launchpadService] { launchpadService->toggle(); };
     dockService->minimizedWindows().hideLaunchpad = [launchpadService] { launchpadService->hide(); };
-    if (m_acceleratorDelegate)
+    if (m_acceleratorDelegate) {
         m_acceleratorDelegate->launchpadToggle = [launchpadService] { launchpadService->toggle(); };
+        m_acceleratorDelegate->launchCommand = [launcher = &m_shell->launcher()](
+                                                       const std::vector<std::string> &command) {
+            launcher->launchCommand(command, {}, {});
+        };
+    }
     auto menuBar = std::make_unique<shell::MenuBar>(
             environment.bus, environment.bus ? base::dbus::Connection::system(mainLoop()) : nullptr,
             &m_shell->tasks(), preferencesFile("shell"));
@@ -756,6 +762,10 @@ void CompositorShell::initShell()
     auto *bar = m_shell->addComponent(
             std::make_unique<shell::MenuBarWindow>(m_shell.get(), std::move(menuBar)));
     bar->setWallpaper(wallpaper);
+    bar->setLevelPopup(osd);
+    osd->setBarCovered([this](const base::Rect &output) {
+        return m_dockLayout.workspaceStateFor(output) == wm::WorkspaceState::Fullscreen;
+    });
     if (m_computerControl) {
         bar->setAgentControl(m_computerControl->isActive());
         bar->onStopAgentControl = [this] { m_computerControl->stop(); };

@@ -23,6 +23,23 @@ inline constexpr int kGaussianMaxReach = 30;
 inline constexpr float kMaxGlassSigma = 4;
 inline constexpr float kPlainBlurQuality = 0.33f;
 
+// How far the glass's lens may bend what it shows, in logical pixels.
+inline double lensBend(const GlassParams &glass)
+{
+    return glass.enabled ? glass.displacement / 0.45 * (1 + std::clamp(glass.chroma, 0.0f, 1.0f)) : 0;
+}
+
+// How far past its lens BackdropFilter captures for `glass`, in logical
+// pixels: three sigmas of a plain blur, kBackdropBlurSupport at its full size.
+inline float backdropSupport(const GlassParams &glass)
+{
+    if (!glass.enabled)
+        return std::min(3 * glass.plainSigma, float(kBackdropBlurSupport));
+    if (glass.sampleReach > 0)
+        return std::min(glass.sampleReach, float(kBackdropBlurSupport));
+    return float(kBackdropBlurSupport);
+}
+
 // Glass samples per output pixel until its sigma passes Skia's kMaxLinearSigma;
 // the plain blur is in logical pixels.
 inline float backdropQuality(const GlassParams &glass, double scale)
@@ -45,6 +62,10 @@ inline int backdropKernelReach(const GlassParams &glass, double scale)
     return std::clamp(int(std::ceil(3.5f * scaledSigma)), 0, kGaussianMaxReach);
 }
 
+// The farthest a reflecting rim reads across its glass, in logical pixels:
+// glass_fragment_shader's cap on `across`.
+inline constexpr int kRimReflectionReach = 160;
+
 // In logical pixels.
 struct BackdropReach {
     int shown = 0;
@@ -55,11 +76,31 @@ inline BackdropReach backdropReach(const GlassParams &glass, double scale)
 {
     const double texel = 1 / (backdropQuality(glass, scale) * scale);
     const int reach = std::min(kGaussianMaxReach, backdropKernelReach(glass, scale) + 1);
-    const double bend = glass.enabled
-            ? glass.displacement / 0.45 * (1 + std::clamp(glass.chroma, 0.0f, 1.0f))
-            : 0;
-    return {int(std::ceil((reach + 5) * texel + bend)),
+    const double bend = lensBend(glass);
+    // A change shows on the edge across the glass from it.
+    const bool reflects = glass.enabled && glass.rim > 0 && glass.rimStyle == GlassRim::Reflection;
+    const double across = reflects ? kRimReflectionReach : 0;
+    return {int(std::ceil((reach + 5) * texel + std::max(bend, across))),
             int(std::ceil((2 * reach + 4) * texel))};
+}
+
+// The items' own bends and the aura's blur reach as far.
+inline BackdropReach backdropReach(const GlassParams &glass, const std::vector<BackdropItem> &items, double scale)
+{
+    BackdropReach reach = backdropReach(glass, scale);
+    if (!glass.enabled)
+        return reach;
+    for (const BackdropItem &item : items) {
+        if (!item.glass)
+            continue;
+        GlassParams own = glass;
+        own.displacement = item.glass->displacement;
+        own.chroma = item.glass->chroma;
+        reach.shown = std::max(reach.shown, backdropReach(own, scale).shown);
+    }
+    if (glass.auraSpread > 0 && glass.auraSigma > 0)
+        reach.shown = std::max(reach.shown, int(std::ceil(3 * glass.auraSigma)) + 1);
+    return reach;
 }
 
 inline base::Rect physicalDamage(const base::Region &damage, const OutputRenderContext &context,

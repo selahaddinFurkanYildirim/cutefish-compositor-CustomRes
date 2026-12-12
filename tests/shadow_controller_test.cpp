@@ -201,6 +201,15 @@ TEST_F(ShadowControllerTest, DockShadowFollowsPanelGlass)
     EXPECT_EQ(shadow->elevation(), ShadowElevation::None);
 }
 
+TEST_F(ShadowControllerTest, TheOsdHasItsOwnShadow)
+{
+    ShellSurface *shell = makeToplevel({296, 64}, false);
+    Window *window = shell->window();
+    window->setRole(WindowRole::Osd);
+    controller->handlePossibleShadowVisibilityChange(window);
+    EXPECT_EQ(elevationOf(window), ShadowElevation::Osd);
+}
+
 TEST_F(ShadowControllerTest, DockGlassPastTheSurfaceIsCutSquareThere)
 {
     ShellSurface *shell = makeToplevel({800, 86}, false);
@@ -305,6 +314,28 @@ TEST_F(ShadowControllerTest, AClientCanDeclineTheShadow)
 
     window->rootSurface()->setCastsShadow(true);
     EXPECT_EQ(elevationOf(window), ShadowElevation::Active);
+}
+
+TEST_F(ShadowControllerTest, AClientCanFadeTheShadow)
+{
+    Window *window = makeToplevel({200, 160}, false)->window();
+    ASSERT_TRUE(window);
+    decoration::Shadow *shadow = shadowOf(window);
+    ASSERT_TRUE(shadow);
+    EXPECT_EQ(1, shadow->opacity());
+    const base::Rect bounds = shadow->shadowBounds();
+
+    // Only how strongly it is drawn: it stays where it is, at its elevation.
+    window->rootSurface()->setShadowOpacity(0.25f);
+    EXPECT_EQ(0.25f, shadow->opacity());
+    EXPECT_EQ(0.25f, shadow->node()->opacity());
+    EXPECT_EQ(elevationOf(window), ShadowElevation::Active);
+    EXPECT_EQ(bounds, shadow->shadowBounds());
+
+    window->rootSurface()->setShadowOpacity(0);
+    EXPECT_EQ(0, shadow->opacity());
+    window->rootSurface()->setShadowOpacity(1);
+    EXPECT_EQ(1, shadow->opacity());
 }
 
 TEST_F(ShadowControllerTest, ClientWithoutWindowGeometryGetsShadow)

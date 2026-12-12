@@ -6,22 +6,19 @@
 #define CUTEFISH_RENDER_GLASS_H_
 
 #include <algorithm>
+#include <optional>
 
 #include "base/geometry.h"
 
 namespace cutefish::render {
 
-// One rounded glass region within a surface's multi-region backdrop blur.
-struct BackdropItem {
-    base::RectF rect;
-    double radius = 0.0;
-    float opacity = 1.0f;
-    // True for pills and circles, whose curve stays circular even when the theme uses continuous corners.
-    bool circular = false;
-    // Surface-local clip; empty uses the surface clip.
-    base::RectF clip;
-
-    bool operator==(const BackdropItem &other) const = default;
+// What the lit part of the rim shows.
+enum class GlassRim {
+    // A bright line along the top edge, dimmer along the bottom.
+    Line,
+    // The top and bottom edges mirror what lies past the far edge, across the
+    // glass.
+    Reflection,
 };
 
 // Lengths are logical pixels and angles degrees; the defaults are the shell
@@ -53,6 +50,7 @@ struct GlassParams {
     float saturation = 1.0f;
     // When set it replaces the window outline.
     float rim = 0.0f;
+    GlassRim rimStyle = GlassRim::Line;
     float tintRed = 1.0f;
     float tintGreen = 1.0f;
     float tintBlue = 1.0f;
@@ -69,6 +67,19 @@ struct GlassParams {
     float auraSpread = 0.0f;
     // Straight RGBA tint blended over the blurred aura.
     float auraTint[4] = {0, 0, 0, 0};
+    // The aura's own blur of the backdrop as captured, apart from the glass's
+    // (logical pixels); 0 shows the glass's blur.
+    float auraSigma = 0.0f;
+    // One aura over all the items' bounds instead of one hugging each, so the gaps have no seams.
+    bool auraJoined = false;
+    // The aura's own opacity, so it can come and go apart from the items.
+    float auraOpacity = 1.0f;
+    // The items read the aura they sit on; off, only the glass's own blur,
+    // so their blur and the aura can come and go apart.
+    bool itemsReadAura = true;
+    // How far past its lens the glass samples (logical pixels); 0 for
+    // kBackdropBlurSupport. Only for glass whose blur and bend stay within.
+    float sampleReach = 0.0f;
 };
 
 // As the W3C compositing modes do.
@@ -101,11 +112,14 @@ inline bool operator==(const GlassParams &a, const GlassParams &b)
             && a.shininess == b.shininess && a.sheen == b.sheen
             && a.ambientOcclusion == b.ambientOcclusion
             && a.ambientOcclusionRadius == b.ambientOcclusionRadius
-            && a.saturation == b.saturation && a.rim == b.rim && a.tintRed == b.tintRed
+            && a.saturation == b.saturation && a.rim == b.rim && a.rimStyle == b.rimStyle
+            && a.tintRed == b.tintRed
             && a.tintGreen == b.tintGreen && a.tintBlue == b.tintBlue && a.tintAlpha == b.tintAlpha
             && a.opacity == b.opacity && a.plainSigma == b.plainSigma && a.fillMode == b.fillMode
             && a.ignoresOpaqueBackdrop == b.ignoresOpaqueBackdrop
-            && a.auraSpread == b.auraSpread
+            && a.auraSpread == b.auraSpread && a.auraSigma == b.auraSigma
+            && a.auraJoined == b.auraJoined && a.auraOpacity == b.auraOpacity
+            && a.itemsReadAura == b.itemsReadAura && a.sampleReach == b.sampleReach
             && std::equal(a.auraTint, a.auraTint + 4, b.auraTint)
             && std::equal(a.fillTint, a.fillTint + 4, b.fillTint)
             && std::equal(a.fillColor, a.fillColor + 4, b.fillColor);
@@ -115,6 +129,31 @@ inline bool operator!=(const GlassParams &a, const GlassParams &b)
 {
     return !(a == b);
 }
+
+// Whether a backdrop captured and blurred for `a` serves `b` as it is: they
+// differ only in the glass drawn over it.
+inline bool samplesAlike(const GlassParams &a, const GlassParams &b)
+{
+    return a.enabled == b.enabled && a.blurSigma == b.blurSigma && a.plainSigma == b.plainSigma
+            && a.ignoresOpaqueBackdrop == b.ignoresOpaqueBackdrop && a.auraSpread == b.auraSpread
+            && a.auraSigma == b.auraSigma && a.sampleReach == b.sampleReach;
+}
+
+// One rounded glass region within a surface's multi-region backdrop blur.
+struct BackdropItem {
+    base::RectF rect;
+    double radius = 0.0;
+    float opacity = 1.0f;
+    // True for pills and circles, whose curve stays circular even when the theme uses continuous corners.
+    bool circular = false;
+    // Surface-local clip; empty uses the surface clip.
+    base::RectF clip;
+    // This item's own material, for pieces of different sizes sharing one
+    // backdrop; the blur and the aura stay the surface's.
+    std::optional<GlassParams> glass;
+
+    bool operator==(const BackdropItem &other) const = default;
+};
 
 } // namespace cutefish::render
 
