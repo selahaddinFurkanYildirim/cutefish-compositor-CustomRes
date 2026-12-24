@@ -418,9 +418,15 @@ void DockLayoutManager::updateDock(Window *dock, Dock &entry)
     const bool revealing =
             entry.autoHide == DockAutoHideState::Shown || entry.autoHideTimer.isActive();
     const DockAutoHideState autoHide = computeAutoHideState(dock, entry, output, revealing);
+    // While the overview drives the dock, a pending auto-hide timer
+    // must not delay the recompute it already decided: the parked
+    // (hidden) state is what the drive lerps from, and a later timer
+    // firing would land the dock at home on the fullscreen desk.
     const bool applying = autoHide != entry.autoHide
             && (entry.visibility == DockVisibilityState::Visible
-                || (!entry.autoHideTimer.isActive() && autoHide == DockAutoHideState::Hidden));
+                || (!entry.autoHideTimer.isActive() && autoHide == DockAutoHideState::Hidden)
+                || m_overviewProgress > 0
+                || m_overviewDrives.count(dock));
     if (!applying)
         updateReveal(dock, entry);
     if (autoHide == entry.autoHide) {
@@ -435,9 +441,9 @@ void DockLayoutManager::updateDock(Window *dock, Dock &entry)
         applyAutoHideState(dock, entry, autoHide);
         return;
     }
-    if (entry.autoHideTimer.isActive())
+    if (entry.autoHideTimer.isActive() && m_overviewProgress <= 0 && !m_overviewDrives.count(dock))
         return;
-    if (autoHide == DockAutoHideState::Shown)
+    if (autoHide == DockAutoHideState::Shown && m_overviewProgress <= 0 && !m_overviewDrives.count(dock))
         entry.autoHideTimer.start();
     else
         applyAutoHideState(dock, entry, autoHide);
@@ -496,6 +502,11 @@ void DockLayoutManager::updateReveal(Window *dock, Dock &entry)
 
 void DockLayoutManager::slideTo(Window *dock, Dock &entry, const base::Point &offset)
 {
+    // While an overview drive owns the offset, the lerp in present()
+    // is authoritative: a timed slide started here would fight it
+    // and can undo the handback at the end of the overview exit.
+    if (m_overviewDrives.count(dock))
+        return;
     if (entry.sliding ? offset == entry.slideTo : offset == entry.offset) {
         // Already there and not moving: settle the parked flag instead
         // of leaving a stale unparked state behind (e.g. after the
@@ -546,7 +557,7 @@ void DockLayoutManager::endStripDriven(Window *dock, bool shown)
     present(dock, *entry);
 }
 
-void DockLayoutManager::present(Window *dock, const Dock &entry)
+void DockLayoutManager::present(Window *dock, Dock &entry)
 {
     if (m_stripDriven.count(dock))
         return;
@@ -560,13 +571,18 @@ void DockLayoutManager::present(Window *dock, const Dock &entry)
         offset = (base::PointF(sunk) * (1.0 - rise->second)).toPoint();
         hidden = rise->second <= 0.0;
     }
-    if (const auto drive = m_overviewDrives.find(dock); drive != m_overviewDrives.end()) {
+    if (const auto driveIt = m_overviewDrives.find(dock); driveIt != m_overviewDrives.end()) {
+        const OverviewDrive &drive = driveIt->second;
         const base::Point sunk = hiddenOffset(reachedBounds(dock, entry.edge),
                                               m_manager->outputBoundsFor(dock), entry.edge);
-        offset = (base::PointF(drive->second.from)
-                  + base::PointF(drive->second.to - drive->second.from) * m_overviewProgress)
+        offset = (base::PointF(drive.from)
+                  + base::PointF(drive.to - drive.from) * m_overviewProgress)
                          .toPoint();
         hidden = offset == sunk;
+        // Keep the entry's own placement in step with the lerp, so it
+        // is correct at whichever end the drive is handed back.
+        entry.offset = offset;
+        entry.parked = hidden;
     } else if (dock->role() == WindowRole::Panel && m_overviewProgress > 0) {
         const base::Point away =
                 hiddenOffset(dock->bounds(), m_manager->outputBoundsFor(dock), entry.edge);
@@ -604,21 +620,51 @@ void DockLayoutManager::advance(double frameTimeMs)
             if (dock->role() == WindowRole::Dock && overview <= 0) {
                 if (const auto drive = m_overviewDrives.find(dock);
                     drive != m_overviewDrives.end()) {
-                    entry->offset = drive->second.from;
+                    // The drive arrived home (to): keep the entry there
+                    // and let the recompute below decide from the new
+                    // desk's own state, instead of rewinding to the
+                    // pre-overview hidden offset and re-hiding a dock
+                    // the new desk would show.
+                    entry->offset = drive->second.to;
                     entry->sliding = false;
                     entry->slideStarted = -1;
+                    entry->parked = drive->second.to != base::Point();
+                    entry->autoHide = entry->parked ? DockAutoHideState::Hidden : DockAutoHideState::Shown;
                     m_overviewDrives.erase(drive);
                 }
             }
+            // Capture the pre-overview offset before updateDock starts
+            // its slide: entry.offset still holds the old placement
+            // here, while after the recompute it is the slide's start
+            // (the hidden offset), which would lerp to nowhere.
+            std::optional<OverviewDrive> pendingDrive;
+            if (dock->role() == WindowRole::Dock && overview > 0 && !m_overviewDrives.count(dock))
+                pendingDrive = {entry->offset, entry->offset};
+            // Suppress the layout's own slide while a drive is (or is
+            // about to be) active: updateDock would start applyAutoHide
+            // slides that fight the lerp and can undo it on handback.
+            const bool driveHad = dock->role() == WindowRole::Dock
+                    && (m_overviewDrives.count(dock) || pendingDrive.has_value());
             updateDock(dock, *entry);
+            if (driveHad) {
+                // The slide updateDock just started is unwanted while
+                // the drive owns the offset: finish it instantly to
+                // its end state (sliding off, parked by autoHide) so
+                // the entry matches the drive's current placement
+                // instead of carrying a half-started slide.
+                entry->offset = entry->slideTo;
+                entry->parked = entry->autoHide == DockAutoHideState::Hidden;
+                entry->sliding = false;
+                entry->slideStarted = -1;
+            }
             if (dock->role() == WindowRole::Dock) {
-                if (overview > 0 && !m_overviewDrives.count(dock)) {
+                if (pendingDrive) {
                     const bool shown = entry->visibility == DockVisibilityState::Visible;
-                    m_overviewDrives[dock] = {entry->offset,
-                                              shown ? base::Point()
-                                                    : hiddenOffset(reachedBounds(dock, entry->edge),
-                                                                   m_manager->outputBoundsFor(dock),
-                                                                   entry->edge)};
+                    pendingDrive->to = shown ? base::Point()
+                                             : hiddenOffset(reachedBounds(dock, entry->edge),
+                                                            m_manager->outputBoundsFor(dock),
+                                                            entry->edge);
+                    m_overviewDrives[dock] = *pendingDrive;
                 }
                 if (overview >= 1) {
                     // Sync the entry to the landed placement, but keep

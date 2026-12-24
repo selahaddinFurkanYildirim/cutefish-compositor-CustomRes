@@ -394,6 +394,40 @@ TEST_F(OverviewTest, TheDockBehavesAsOnAnEmptyDeskInOverview)
     EXPECT_TRUE(dock->isPresentationHidden());
 }
 
+TEST_F(OverviewTest, TheDockComesBackAfterOverviewFromAFullscreenDesk)
+{
+    DockLayoutManager layout {&manager};
+    Window *dock = makeWindow(base::Rect(200, 720, 600, 80));
+    dock->setRole(WindowRole::Dock);
+    dock->setFocusPolicy(FocusPolicy::NoFocus);
+    ASSERT_NE(nullptr, desks->newDesk(DesksCreationRemovalSource::Keyboard));
+    Window *fullscreen = makeWindow(kOutput);
+    fullscreen->activate();
+    fullscreen->setFullscreen(true);
+    layout.update();
+    layout.advance(double(now));
+    layout.advance(double(now + DockLayoutManager::kSlideDurationMs));
+    ASSERT_TRUE(dock->isPresentationHidden());
+
+    ASSERT_TRUE(overview->enter());
+    paint();
+    const double shownAt = double(now) + scene::OverviewNode::kTransitionDurationMs;
+    layout.advance(shownAt);
+    layout.advance(shownAt + DockLayoutManager::kSlideDurationMs);
+    EXPECT_EQ(base::Point(), dock->presentationOffset());
+    EXPECT_FALSE(dock->isPresentationHidden());
+
+    const base::RectF preview = overview->bars()[0].desks[1].bounds;
+    moveTo(preview.center());
+    click(preview.center());
+    settle();
+    layout.advance(double(now));
+    layout.advance(double(now + DockLayoutManager::kSlideDurationMs));
+    EXPECT_EQ(base::Point(), dock->presentationOffset());
+    EXPECT_FALSE(dock->isPresentationHidden());
+    EXPECT_EQ(DockAutoHideState::Shown, layout.autoHideState(dock));
+}
+
 TEST_F(OverviewTest, ThePanelsGiveWayAsItComesIn)
 {
     DockLayoutManager layout {&manager};
