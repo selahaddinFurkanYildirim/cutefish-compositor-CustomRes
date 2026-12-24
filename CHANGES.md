@@ -1,5 +1,15 @@
 # Changelog
 
+## fork-2026.12.24 — 2026-12-24
+
+- fix(launchpad): ignore hold gestures with no button down (9da11cb)
+- fix(desks): capture the menu bar per desk, not once for the strip (39e4e52)
+- fix(desks): render per-desk menu captures inside the outer capture (02ff0e3)
+- fix(desks): capture per-desk menu pictures without clobbering the strip (d478077)
+- fix(desks): settle the app-menu model before each per-desk capture (113c8e4)
+- revert(desks): roll back to the launchpad-fix state (edb7cfc)
+
+
 ## fork-2026.12.23d — 2026-12-23
 
 - fix(input): start with Num Lock off and remember its last state (1883b4a)
