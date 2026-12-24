@@ -1,5 +1,19 @@
 # Changelog
 
+## fork-2026.12.24b — 2026-12-24
+
+- fix(xwayland): prefer UTF8_STRING over dead text targets (51f09d4)
+- fix(wayland): allow IME virtual keyboard key repeat while physically held (3f54dcb)
+- fix(wayland): record pointer leave and keyboard leave selection serials (2c4fc2a)
+- fix(clipboard): prevent pending writes from restoring cleared history (c339b3f)
+- fix(auth): bring the lock screen's clock up to date on waking from sleep (bee91ce)
+- docs: describe client behaviour without naming products (bee08bd)
+- fix(drm): do not let a blinking caret keep the GPU at its peak clock (#244) (a4fc4cc)
+- fix(drm): give the GPU clock back before the machine sleeps (#244) (8fdd628)
+- fix(drm): keep the GPU off its peak clock while the session is locked (#244) (0419151)
+- chore: local build 2026-12-24 21:16 (6026515)
+
+
 ## fork-2026.12.24 — 2026-12-24
 
 - fix(launchpad): ignore hold gestures with no button down (9da11cb)
