@@ -63,12 +63,6 @@ void DeskAnimationBase::beginLiveStrip(bool inOverview)
         m_liveSubscription = compositor->frameStarted.connect([this](double frameTime) {
             if (m_node && m_node->isLive())
                 applyLiveStrip(m_node->stripPosition(frameTime));
-            // After this frame's content pass has run (the frame this
-            // callback opened), the ending desk's freshly produced bar
-            // menus are in the surface textures: ask for its picture
-            // now, and the posted capture runs between frames, over
-            // those settled pixels.
-            requestEndingMenuBarPicture();
         });
     }
     if (!inOverview)
@@ -131,108 +125,6 @@ void DeskAnimationBase::captureLiveDesktopWindows()
                 continue;
             layout->setStripDriven(window, true);
             window->setPresentationHidden(false);
-        }
-    }
-}
-
-void DeskAnimationBase::requestEndingMenuBarPicture()
-{
-    if (m_overviewStrip || m_endingDesk < 0 || m_endingBarPicturePostedFor == m_endingDesk)
-        return;
-    if (!m_controller->hasScreenshotter())
-        return;
-    bool hasPanel = false;
-    for (const auto &[window, live] : m_liveDesktopWindows) {
-        if (window->role() == WindowRole::Panel && !live.deskTextures.count(m_endingDesk)) {
-            hasPanel = true;
-            break;
-        }
-    }
-    if (!hasPanel)
-        return;
-    m_endingBarPicturePostedFor = m_endingDesk;
-    core::mainLoop()->post([animation = m_weakFactory.getWeakPtr()] {
-        if (animation)
-            animation->captureEndingMenuBar();
-    });
-}
-
-void DeskAnimationBase::captureEndingMenuBar()
-{
-    if (m_overviewStrip || m_endingDesk < 0 || !m_controller->hasScreenshotter())
-        return;
-    WindowManager *manager = m_controller->windowManager();
-    Desk *ending = m_controller->deskAt(m_endingDesk);
-    for (auto &[window, live] : m_liveDesktopWindows) {
-        if (window->role() != WindowRole::Panel || live.deskTextures.count(m_endingDesk))
-            continue;
-        const base::Rect output = manager->outputBoundsFor(window);
-        // A fullscreen desk has no menu bar of its own to show.
-        if (fullscreenOnDesk(ending, output))
-            continue;
-        const auto *animation = dynamic_cast<scene::WindowAnimation *>(window->node());
-        if (!animation)
-            continue;
-        // The bar is composited over its desk's wallpaper with the
-        // backdrop blur live, as the live bar looks: suppressing the
-        // blur would bake the fallback glass fill, and sampling the
-        // empty target would bake it darker still. The clone slides
-        // in over the same wallpaper clone, so the baked backdrop
-        // lines up behind it.
-        scene::WallpaperNode *wallpaper = nullptr;
-        base::Rect wallpaperHome;
-        for (auto &[candidate, liveWallpaper] : m_liveWallpapers) {
-            // The strip slides the wallpaper layers with the desks, so
-            // the node's current geometry says where the slide has put
-            // it, not where this desk's bar sees its backdrop: pick
-            // the layer by its recorded home geometry.
-            if (liveWallpaper.geometry.intersects(window->bounds())) {
-                wallpaper = candidate;
-                wallpaperHome = liveWallpaper.geometry;
-                break;
-            }
-        }
-        // Bake the wallpaper at its home geometry: mid-slide (a bend
-        // retargeting the strip posts a fresh capture) the layer has
-        // travelled with the desks, and baking it as it currently lies
-        // would put a shifted backdrop — and, where the layer has
-        // left these rows, the cleared dark — into the picture as a
-        // dark edge across the bar.
-        base::Rect wallpaperRestore;
-        bool wallpaperMoved = false;
-        if (wallpaper && wallpaper->geometry() != wallpaperHome) {
-            wallpaperRestore = wallpaper->geometry();
-            wallpaper->setGeometry(wallpaperHome);
-            wallpaperMoved = true;
-        }
-        const base::Rect target(base::Point(), live.bounds.size());
-        const bool savedHidden = window->isPresentationHidden();
-        window->setPresentationHidden(false);
-        std::unique_ptr<render::Texture> texture;
-        // The screenshotter paints once per output: capture this
-        // panel's picture on the pass over its own output only.
-        const base::Rect panelOutput = output;
-        m_controller->takeScreenshots([&](render::Renderer &renderer) {
-            if (renderer.outputContext().logicalViewport.topLeft() != panelOutput.topLeft())
-                return;
-            const bool blurSuppressed = renderer.suppressBackgroundBlur;
-            renderer.suppressBackgroundBlur = wallpaper == nullptr;
-            const bool drawn = renderer.renderToTexture(texture, target, [&] {
-                renderer.clear({0, 0, 0, 0});
-                if (wallpaper)
-                    wallpaper->render(renderer);
-                animation->renderPresented(renderer, {base::RectF(target), 1, 0, 0});
-            });
-            renderer.suppressBackgroundBlur = blurSuppressed;
-            if (!drawn)
-                texture.reset();
-        });
-        window->setPresentationHidden(savedHidden);
-        if (wallpaperMoved)
-            wallpaper->setGeometry(wallpaperRestore);
-        if (texture) {
-            texture->label = "desk switch menu bar clone";
-            live.deskTextures[m_endingDesk] = std::move(texture);
         }
     }
 }
@@ -373,18 +265,6 @@ void DeskAnimationBase::applyLiveStrip(double position)
                 const base::Rect geometry = live.bounds.translated(base::Point(cloneOffset, 0));
                 if (it->second && it->second->geometry() != geometry)
                     it->second->setGeometry(geometry);
-                // The ending desk's picture arrives between frames,
-                // after the first real frame produced the desk's own
-                // bar menus (see captureEndingMenuBar): swap it into
-                // its copy once it has.
-                if (menuBar && desk == m_endingDesk) {
-                    const auto pictureIt = live.deskTextures.find(desk);
-                    if (pictureIt != live.deskTextures.end() && pictureIt->second) {
-                        auto *textureClone = static_cast<scene::TextureNode *>(it->second);
-                        if (textureClone && textureClone->texture() != pictureIt->second.get())
-                            textureClone->setTexture(pictureIt->second.get());
-                    }
-                }
             }
             continue;
         }

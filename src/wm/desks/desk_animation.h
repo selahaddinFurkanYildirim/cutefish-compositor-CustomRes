@@ -70,17 +70,6 @@ protected:
     // strip, so a copy of each can slide in with every desk but the
     // starting one instead of popping in only when the strip lands.
     void captureLiveDesktopWindows();
-    // The ending desk's bar picture, captured between frames after the
-    // strip's first real frame: by then the ending desk is the active
-    // one (launch activated it under the cover of the starting
-    // frames) and that frame's content pass has already produced and
-    // uploaded the bar's new menus, so the capture photographs the
-    // bar exactly as that desk shows it. No desk is opened or
-    // restored for it, and no texture is produced inside the capture
-    // itself; the starting desk's slot keeps the shared picture
-    // taken at launch, which already shows the starting desk's menus.
-    void captureEndingMenuBar();
-    void requestEndingMenuBarPicture();
     // Whether the desk's would-be active window is fullscreen, which is
     // what hides the menu bar there (see the layout's own reading).
     bool fullscreenOnDesk(const Desk *desk, const base::Rect &output) const;
@@ -110,17 +99,9 @@ protected:
     struct LiveDesktopWindow {
         base::Rect bounds;
         std::unique_ptr<render::Texture> texture;
-        // The ending desk's own bar picture (see captureEndingMenuBar):
-        // the bar's app menus belong to that desk's active window, so
-        // its sliding copy must not carry the starting desk's menus.
-        std::map<int, std::unique_ptr<render::Texture>> deskTextures;
         std::map<int, scene::Node *> clones;
     };
     std::map<Window *, LiveDesktopWindow> m_liveDesktopWindows;
-    // The ending desk a bar-picture capture has been posted for, so a
-    // bend retargeting the strip posts one capture for the new ending
-    // desk and no more.
-    int m_endingBarPicturePostedFor = -1;
     // Dock/menu-bar windows whose rise (leaving a desk where they sit
     // sunk) or sink (arriving at one) the strip is driving this frame;
     // released when the strip ends. Everywhere else the bars simply
