@@ -1,5 +1,12 @@
 # Changelog
 
+## fork-2026.12.25b — 2026-12-25
+
+- style(shell): tune popup glass saturation, blur and refraction, with lighter tooltip bubbles (5bc08f9)
+- fix(osd): keep the level moving on every frame while a key is held (1140e12)
+- chore: local build 2026-12-25 16:27 (a06d22f)
+
+
 ## fork-2026.12.25 — 2026-12-25
 
 - chore: local build 2026-12-25 10:52 (fdf8d69)
