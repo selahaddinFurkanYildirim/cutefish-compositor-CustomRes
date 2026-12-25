@@ -1,5 +1,10 @@
 # Changelog
 
+## fork-2026.12.25 — 2026-12-25
+
+- chore: local build 2026-12-25 10:52 (fdf8d69)
+
+
 ## fork-2026.12.24b — 2026-12-24
 
 - fix(xwayland): prefer UTF8_STRING over dead text targets (51f09d4)
