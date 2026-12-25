@@ -1,5 +1,10 @@
 # Changelog
 
+## fork-2026.12.25c — 2026-12-25
+
+- chore: local build 2026-12-25 18:06 (cc2cde0)
+
+
 ## fork-2026.12.25b — 2026-12-25
 
 - style(shell): tune popup glass saturation, blur and refraction, with lighter tooltip bubbles (5bc08f9)
