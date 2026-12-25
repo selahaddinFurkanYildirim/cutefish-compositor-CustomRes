@@ -396,6 +396,20 @@ TEST_F(OverviewTest, TheDockBehavesAsOnAnEmptyDeskInOverview)
 
 TEST_F(OverviewTest, TheDockComesBackAfterOverviewFromAFullscreenDesk)
 {
+    // A live switch node, so the thumbnail click below really switches
+    // desks (on frame clock) instead of leaving the animation pending.
+    auto *switchNode = static_cast<scene::DeskSwitchNode *>(
+            surfaceContainer->addChild(std::make_unique<scene::DeskSwitchNode>([this] {
+                return now;
+            })));
+    manager.setDeskOverlays({node, switchNode, bar});
+    desks->setSwitchNode(switchNode);
+    desks->setScreenshotter([this](const std::function<void(render::Renderer &)> &paint) {
+        paint(renderer);
+        scene::DeskSwitchNode::Frames frames;
+        frames["out"] = std::make_unique<FrameTexture>(kOutput.size());
+        return frames;
+    });
     DockLayoutManager layout {&manager};
     Window *dock = makeWindow(base::Rect(200, 720, 600, 80));
     dock->setRole(WindowRole::Dock);
@@ -417,15 +431,94 @@ TEST_F(OverviewTest, TheDockComesBackAfterOverviewFromAFullscreenDesk)
     EXPECT_EQ(base::Point(), dock->presentationOffset());
     EXPECT_FALSE(dock->isPresentationHidden());
 
+    // Let the overview settle fully shown first: while it is still
+    // entering, the click below would land on the fullscreen window's
+    // preview item instead of the desk thumbnail.
+    settle();
+    layout.advance(double(now));
     const base::RectF preview = overview->bars()[0].desks[1].bounds;
     moveTo(preview.center());
     click(preview.center());
+    flush();
+    compositor.frameStarted(double(now));
+    now += 600;
+    compositor.frameStarted(double(now));
+    paint();
+    settle();
     settle();
     layout.advance(double(now));
     layout.advance(double(now + DockLayoutManager::kSlideDurationMs));
     EXPECT_EQ(base::Point(), dock->presentationOffset());
     EXPECT_FALSE(dock->isPresentationHidden());
     EXPECT_EQ(DockAutoHideState::Shown, layout.autoHideState(dock));
+}
+
+TEST_F(OverviewTest, TheDockLerpsBackToTheDeskTheOverviewExitsTo)
+{
+    DockLayoutManager layout {&manager};
+    Window *dock = makeWindow(base::Rect(200, 720, 600, 80));
+    dock->setRole(WindowRole::Dock);
+    dock->setFocusPolicy(FocusPolicy::NoFocus);
+    ASSERT_NE(nullptr, desks->newDesk(DesksCreationRemovalSource::Keyboard));
+    desks->activateDesk(desk(1), DesksSwitchSource::DeskRestored);
+    Window *fullscreen = makeWindow(kOutput);
+    fullscreen->activate();
+    fullscreen->setFullscreen(true);
+    settle();
+    layout.update();
+    layout.advance(double(now));
+    layout.advance(double(now + DockLayoutManager::kSlideDurationMs));
+    ASSERT_TRUE(dock->isPresentationHidden());
+
+    // In from the fullscreen desk, then over to the empty desk while
+    // the overview is shown: the way out must stay home the whole way,
+    // following the desk it exits to 1:1, not sink toward the desk the
+    // overview was entered from and teleport back at the end.
+    ASSERT_TRUE(overview->enter());
+    paint();
+    layout.advance(double(now) + scene::OverviewNode::kTransitionDurationMs);
+    ASSERT_EQ(base::Point(), dock->presentationOffset());
+    desks->activateDesk(desk(0), DesksSwitchSource::DeskSwitchShortcut);
+    settle();
+    layout.advance(double(now));
+    ASSERT_EQ(base::Point(), dock->presentationOffset());
+
+    const double exitStart = double(now);
+    overview->exit();
+    layout.advance(exitStart + scene::OverviewNode::kTransitionDurationMs / 2);
+    EXPECT_EQ(base::Point(), dock->presentationOffset());
+    EXPECT_FALSE(dock->isPresentationHidden());
+    layout.advance(exitStart + scene::OverviewNode::kTransitionDurationMs);
+    EXPECT_EQ(base::Point(), dock->presentationOffset());
+    EXPECT_FALSE(dock->isPresentationHidden());
+    EXPECT_EQ(DockAutoHideState::Shown, layout.autoHideState(dock));
+
+    // Back to the fullscreen desk (overview closed this time): the way
+    // out lands sunk exactly as the progress reaches 0, with no jump
+    // back home and no timed slide replaying the trip.
+    desks->activateDesk(desk(1), DesksSwitchSource::DeskRestored);
+    settle();
+    layout.update();
+    layout.advance(double(now));
+    layout.advance(double(now + DockLayoutManager::kSlideDurationMs));
+    ASSERT_TRUE(dock->isPresentationHidden());
+
+    ASSERT_TRUE(overview->enter());
+    paint();
+    layout.advance(double(now) + scene::OverviewNode::kTransitionDurationMs);
+    ASSERT_EQ(base::Point(), dock->presentationOffset());
+    settle();
+    const double backStart = double(now);
+    overview->exit();
+    layout.advance(backStart + scene::OverviewNode::kTransitionDurationMs / 2);
+    EXPECT_GT(dock->presentationOffset().y(), 0);
+    EXPECT_LT(dock->presentationOffset().y(), 80);
+    layout.advance(backStart + scene::OverviewNode::kTransitionDurationMs);
+    EXPECT_TRUE(dock->isPresentationHidden());
+    EXPECT_GT(dock->presentationOffset().y(), 0);
+    layout.advance(backStart + scene::OverviewNode::kTransitionDurationMs
+                   + DockLayoutManager::kSlideDurationMs);
+    EXPECT_TRUE(dock->isPresentationHidden());
 }
 
 TEST_F(OverviewTest, ThePanelsGiveWayAsItComesIn)

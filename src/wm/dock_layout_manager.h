@@ -24,6 +24,7 @@
 
 namespace cutefish::wm {
 
+class Desk;
 class Window;
 class WindowManager;
 
@@ -129,13 +130,41 @@ private:
     void enter(Window *dock, Dock &entry);
     void updateDock(Window *dock, Dock &entry);
     void updateAutoHideStateNow(Window *dock);
-    DockVisibilityState computeVisibility(const Window *dock, const base::Rect &output) const;
+    // `ignoreOverview` asks what the visibility would be with no overview
+    // up: the desk's own answer, for the end of an overview drive that
+    // has to land on the desk the user is exiting to, which may not be
+    // the desk the overview was entered from.
+    DockVisibilityState computeVisibility(const Window *dock, const base::Rect &output,
+                                          bool ignoreOverview = false) const;
+    DockVisibilityState visibilityForWorkspace(const Window *dock, WorkspaceState workspace,
+                                               bool ignoreOverview) const;
+    // The workspace as the given desk sees it, whether or not its
+    // windows are the ones currently showing: while a desk switch is
+    // in flight both desks' windows are on screen and a live scan
+    // answers for the wrong desk.
+    WorkspaceState workspaceStateForDesk(const Desk *desk, const base::Rect &output) const;
+    Window *fullscreenWindowForDesk(const Desk *desk, const base::Rect &output) const;
+    // The desk an overview drive lands on: the ending desk while a
+    // switch is in flight, else the active one.
+    const Desk *driveTargetDesk() const;
+    bool deskSwitchInFlight() const;
     DockAutoHideState computeAutoHideState(const Window *dock, const Dock &entry,
-                                           const base::Rect &output, bool revealing) const;
+                                           DockVisibilityState visibility, const base::Rect &output,
+                                           bool revealing, const Desk *forDesk = nullptr) const;
+    // The offset the dock rests at under the given reading: home when it
+    // shows, sunk past its edge when it does not.
+    base::Point restOffset(const Window *dock, const Dock &entry, const base::Rect &output,
+                           bool ignoreOverview) const;
+    // Re-aims a live overview drive at the current desk: `to` always
+    // tracks the overview's empty-desk target, and `from` re-anchors to
+    // the current desk's own rest offset while the overview is fully
+    // shown (or just starting to leave), so the way out lerps 1:1 to
+    // wherever the user is actually going.
+    void refreshOverviewDrive(Window *dock, Dock &entry, bool anchorFrom);
     bool isAwayForSession() const { return m_sessionStarting || m_sessionEnding; }
     const Window *topmostWindowFor(const base::Rect &output) const;
     Window *fullscreenWindowFor(const base::Rect &output) const;
-    bool fullscreenCapturesPointer(const base::Rect &output) const;
+    bool fullscreenCapturesPointer(const base::Rect &output, const Desk *forDesk = nullptr) const;
     bool isTopBar(const Window *dock, const Dock &entry, const base::Rect &output) const;
     void updateReveal(Window *dock, Dock &entry);
     bool isLaunchpadShowing(const base::Rect &output) const;
@@ -152,9 +181,13 @@ private:
     std::map<Window *, double> m_stripRise;
     std::set<Window *> m_stripDriven;
     // While the overview is opening or closing, each dock's offset is
-    // interpolated between where it was before the overview and its
-    // empty-desk target, by the overview's own progress: a touchpad
-    // swipe half-way shows the dock half-way, 1:1.
+    // interpolated by the overview's own progress: a touchpad swipe
+    // half-way shows the dock half-way, 1:1. `from` is the placement of
+    // the desk at the end it returns to (captured as drawn when the
+    // drive starts, re-anchored to that desk's rest offset while the
+    // overview is shown) and `to` is the overview's empty-desk target,
+    // so both ends of the trip land exactly where the layout rests:
+    // no teleport back home and no timed slide replaying the trip.
     struct OverviewDrive {
         base::Point from;
         base::Point to;
