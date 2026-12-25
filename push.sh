@@ -128,7 +128,10 @@ ASSET="$ASSET_DIR/cutefish-compositor-$TAG-linux-x86_64.tar.gz"
 step "Packaging $ASSET"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/etc/pam.d"
-cmake --install "$BUILD_DIR" --prefix "$STAGE/usr" >/dev/null
+# DESTDIR, not --prefix: the PAM service files install to an absolute
+# /etc/pam.d path, which --prefix does not relocate (it would try to
+# write the host's /etc and fail without root).
+DESTDIR="$STAGE" cmake --install "$BUILD_DIR" --prefix /usr >/dev/null
 cp data/cutefish-auth data/cutefish-auth-fingerprint "$STAGE/etc/pam.d/"
 tar -czf "$ASSET" -C "$STAGE" usr etc
 
