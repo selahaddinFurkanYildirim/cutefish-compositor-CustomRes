@@ -3,6 +3,12 @@
 ## fork-2026.12.25 — 2026-12-25
 
 - chore: local build 2026-12-25 10:52 (fdf8d69)
+- fix(release): stage PAM files under DESTDIR when packaging (574e2e9)
+
+
+## fork-2026.12.25 — 2026-12-25
+
+- chore: local build 2026-12-25 10:52 (fdf8d69)
 
 
 ## fork-2026.12.24b — 2026-12-24
