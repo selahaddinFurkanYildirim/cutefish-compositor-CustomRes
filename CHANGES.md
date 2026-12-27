@@ -1,5 +1,10 @@
 # Changelog
 
+## fork-2026.12.27e — 2026-12-27
+
+- fix(compositor): late SCHED_FIFO frame thread under load; installer grants rtprio/nice limits (47400de)
+
+
 ## fork-2026.12.27d — 2026-12-27
 
 - chore: local build 2026-12-27 09:55 (5bdd54c)
