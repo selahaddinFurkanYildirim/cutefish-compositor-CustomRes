@@ -521,6 +521,91 @@ TEST_F(OverviewTest, TheDockLerpsBackToTheDeskTheOverviewExitsTo)
     EXPECT_TRUE(dock->isPresentationHidden());
 }
 
+TEST_F(OverviewTest, TheDockLerpsOutToTheFullscreenWindowTheOverviewExitsTo)
+{
+    DockLayoutManager layout {&manager};
+    Window *dock = makeWindow(base::Rect(200, 720, 600, 80));
+    dock->setRole(WindowRole::Dock);
+    dock->setFocusPolicy(FocusPolicy::NoFocus);
+    layout.setBehavior(DockAutoHideBehavior::WhenObstructed);
+    Window *normal = makeWindow(base::Rect(100, 100, 500, 400));
+    Window *fullscreen = makeWindow(kOutput);
+    fullscreen->setFullscreen(true);
+    normal->activate();
+    layout.update();
+    layout.advance(double(now));
+    layout.advance(double(now + DockLayoutManager::kSlideDurationMs));
+    // The desk's active window is the normal one, so the dock shows
+    // even though a fullscreen window also lives on this desk.
+    ASSERT_EQ(base::Point(), dock->presentationOffset());
+    ASSERT_FALSE(dock->isPresentationHidden());
+
+    ASSERT_TRUE(overview->enter());
+    paint();
+    layout.advance(double(now) + scene::OverviewNode::kTransitionDurationMs);
+    ASSERT_EQ(base::Point(), dock->presentationOffset());
+    settle();
+
+    // Out to the fullscreen window on the same desk: the way out
+    // must sink the dock 1:1 toward that window's placement, not
+    // stay home for the whole exit and slide away afterwards.
+    const double exitStart = double(now);
+    overview->exit(fullscreen);
+    layout.advance(exitStart + scene::OverviewNode::kTransitionDurationMs / 2);
+    EXPECT_GT(dock->presentationOffset().y(), 0);
+    EXPECT_LT(dock->presentationOffset().y(), 80);
+    EXPECT_FALSE(dock->isPresentationHidden());
+    layout.advance(exitStart + scene::OverviewNode::kTransitionDurationMs);
+    EXPECT_TRUE(dock->isPresentationHidden());
+    EXPECT_GT(dock->presentationOffset().y(), 0);
+    layout.advance(exitStart + scene::OverviewNode::kTransitionDurationMs
+                   + DockLayoutManager::kSlideDurationMs);
+    EXPECT_TRUE(dock->isPresentationHidden());
+}
+
+TEST_F(OverviewTest, TheDockLerpsOutToTheHoveredFullscreenWindowOnASwipeExit)
+{
+    DockLayoutManager layout {&manager};
+    Window *dock = makeWindow(base::Rect(200, 720, 600, 80));
+    dock->setRole(WindowRole::Dock);
+    dock->setFocusPolicy(FocusPolicy::NoFocus);
+    layout.setBehavior(DockAutoHideBehavior::WhenObstructed);
+    Window *normal = makeWindow(base::Rect(100, 100, 500, 400));
+    Window *fullscreen = makeWindow(kOutput);
+    fullscreen->setFullscreen(true);
+    normal->activate();
+    layout.update();
+    layout.advance(double(now));
+    layout.advance(double(now + DockLayoutManager::kSlideDurationMs));
+    ASSERT_EQ(base::Point(), dock->presentationOffset());
+    ASSERT_FALSE(dock->isPresentationHidden());
+
+    ASSERT_TRUE(overview->enter());
+    paint();
+    layout.advance(double(now) + scene::OverviewNode::kTransitionDurationMs);
+    ASSERT_EQ(base::Point(), dock->presentationOffset());
+    settle();
+
+    // Hover the fullscreen window, then swipe the overview away under
+    // the fingers: the dock must sink 1:1 toward that window's
+    // placement through the whole swipe, not stay home until the
+    // fingers lift (activation happens then) and slide away after.
+    moveTo(placeOf(fullscreen).center());
+    ASSERT_EQ(indexOf(fullscreen), overview->hovered());
+    ASSERT_TRUE(overview->startSwipe(false));
+    overview->updateSwipe(-0.6, double(now));
+    layout.advance(double(now) + scene::OverviewNode::kTransitionDurationMs);
+    EXPECT_GT(dock->presentationOffset().y(), 0);
+    EXPECT_LT(dock->presentationOffset().y(), 80);
+    EXPECT_FALSE(dock->isPresentationHidden());
+
+    overview->endSwipe(double(now));
+    EXPECT_EQ(State::Exiting, overview->state());
+    layout.advance(double(now) + 2000);
+    EXPECT_TRUE(dock->isPresentationHidden());
+    EXPECT_GT(dock->presentationOffset().y(), 0);
+}
+
 TEST_F(OverviewTest, ThePanelsGiveWayAsItComesIn)
 {
     DockLayoutManager layout {&manager};

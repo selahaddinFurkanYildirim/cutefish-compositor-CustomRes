@@ -857,6 +857,21 @@ bool OverviewController::startSwipe(bool upward)
     m_swipeTarget = !upward && m_state == State::Shown && target >= 0
             ? m_items[target].window
             : nullptr;
+    if (m_swipeTarget) {
+        // Activate the window the swipe will land on now, while the
+        // overview is still fully shown: layouts that follow the
+        // overview's progress 1:1 (the dock's sunk offset) anchor to
+        // the desk's active window, and anchoring only when the
+        // fingers lift — halfway through the exit — would leave them
+        // on the wrong end for the whole swipe. The exit rebuild
+        // stays with activateForExit at the lift.
+        m_activating = true;
+        if (m_swipeTarget->isHidden())
+            m_manager->unhideApplication(m_swipeTarget);
+        if (m_manager->hasWindow(m_swipeTarget))
+            m_manager->activation()->activate(m_swipeTarget);
+        m_activating = false;
+    }
     m_node->setRaised(m_swipeTarget ? target : -1);
     m_hovered = m_selected = -1;
     updateChrome();

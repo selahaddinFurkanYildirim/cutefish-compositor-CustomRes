@@ -1343,6 +1343,36 @@ TEST_F(XdgShellProtocolTest, MoveWithAPointerPressSerialStartsADrag)
     });
 }
 
+TEST_F(XdgShellProtocolTest, MoveWithAnUntrackedSerialWhilePressedOnTheSurfaceStartsADrag)
+{
+    run([&](Client &c) {
+        c.bindSeat();
+        XdgWindow *window = c.makeMappedToplevel(base::Size(300, 200));
+        check([&] {
+            onlyWindow()->setBounds(base::Rect(100, 100, 300, 200));
+            manager.onPointerMotionAbsolute(at(1), base::PointF(150, 150));
+            manager.onPointerButton(at(2), BTN_LEFT, true);
+        });
+        c.sync();
+        ASSERT_NE(0u, c.lastButtonSerial);
+
+        // Some clients start a CSD drag with a serial that is not the
+        // tracked button-down one (or none): the button is still held
+        // on this window, which is proof enough.
+        xdg_toplevel_move(window->toplevel, c.seat, 0);
+        c.sync();
+
+        check([&] {
+            EXPECT_TRUE(windowManager.eventHandler()->isDragging());
+            EXPECT_EQ(windowManager.eventHandler()->draggedWindow(), onlyWindow());
+            manager.onPointerMotionAbsolute(at(3), base::PointF(200, 180));
+            EXPECT_EQ(base::Rect(150, 130, 300, 200), onlyWindow()->bounds());
+            manager.onPointerButton(at(4), BTN_LEFT, false);
+            EXPECT_FALSE(windowManager.eventHandler()->isDragging());
+        });
+    });
+}
+
 TEST_F(XdgShellProtocolTest, MoveWithATouchDownSerialFollowsTheFinger)
 {
     const auto normalized = [](const base::PointF &location) {

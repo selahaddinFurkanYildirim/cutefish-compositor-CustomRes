@@ -270,27 +270,45 @@ enum class DragSerial {
 
 // Only from a serial this client really got for a press or touch-down still held; otherwise any
 // client could grab any window.
-DragSerial dragSerial(WaylandXdgShell* shell, uint32_t serial)
+DragSerial dragSerial(WaylandXdgShell* shell, ShellSurface* shellSurface, uint32_t serial)
 {
+    input::Seat* seat = shell->seat();
+    if (!seat || !shellSurface)
+        return DragSerial::Invalid;
+    compositor::Surface* origin = shellSurface->rootSurface();
+
     const std::optional<SerialTracker::EventType> type =
         shell->serialTracker()->eventType(serial);
-    if (!type)
-        return DragSerial::Invalid;
-
-    input::Seat* seat = shell->seat();
-    switch (*type) {
-    case SerialTracker::POINTER_LEFT_BUTTON_DOWN:
-    case SerialTracker::POINTER_MIDDLE_BUTTON_DOWN:
-    case SerialTracker::POINTER_RIGHT_BUTTON_DOWN:
-    case SerialTracker::POINTER_FORWARD_BUTTON_DOWN:
-    case SerialTracker::POINTER_BACK_BUTTON_DOWN:
-        return seat && seat->pressedButtons() != input::NoButton ? DragSerial::Pointer
-                                                                 : DragSerial::Invalid;
-    case SerialTracker::TOUCH_DOWN:
-        return seat ? DragSerial::Touch : DragSerial::Invalid;
-    default:
-        return DragSerial::Invalid;
+    if (type) {
+        switch (*type) {
+        case SerialTracker::POINTER_LEFT_BUTTON_DOWN:
+        case SerialTracker::POINTER_MIDDLE_BUTTON_DOWN:
+        case SerialTracker::POINTER_RIGHT_BUTTON_DOWN:
+        case SerialTracker::POINTER_FORWARD_BUTTON_DOWN:
+        case SerialTracker::POINTER_BACK_BUTTON_DOWN:
+            return seat->pressedButtons() != input::NoButton ? DragSerial::Pointer
+                                                             : DragSerial::Invalid;
+        case SerialTracker::TOUCH_DOWN:
+            return DragSerial::Touch;
+        default:
+            break;
+        }
     }
+
+    // Some clients in the wild start a CSD drag with a serial that is
+    // not the tracked button-down one (reused configure serials, or
+    // none). The seat's own record is stricter evidence anyway: the
+    // grab surface is this toplevel's surface, the serial is one the
+    // seat recorded for a press on it, and the button is still held.
+    // A client can only ever satisfy that for its own window, pressed
+    // right now — the same guarantee the tracked path gives.
+    if (seat->dragSerial(origin, serial) != input::NoButton)
+        return DragSerial::Pointer;
+    if (seat->pressedButtons() != input::NoButton && origin && seat->pointerGrabSurface() == origin)
+        return DragSerial::Pointer;
+    if (seat->touchPointOn(origin))
+        return DragSerial::Touch;
+    return DragSerial::Invalid;
 }
 
 void addToplevelState(wl_array* states, xdg_toplevel_state state)
@@ -501,7 +519,7 @@ void xdg_toplevel_move(wl_client*, wl_resource* resource, wl_resource*, uint32_t
 {
     auto* toplevel = getUserDataAs<WaylandToplevel>(resource);
     ShellSurface* shellSurface = toplevel->shellSurface();
-    const DragSerial type = dragSerial(toplevel->shell(), serial);
+    const DragSerial type = dragSerial(toplevel->shell(), shellSurface, serial);
     if (!shellSurface || type == DragSerial::Invalid)
         return;
     shellSurface->startMove(type == DragSerial::Touch);
@@ -519,7 +537,7 @@ void xdg_toplevel_resize(wl_client*, wl_resource* resource, wl_resource*, uint32
 
     auto* toplevel = getUserDataAs<WaylandToplevel>(resource);
     ShellSurface* shellSurface = toplevel->shellSurface();
-    const DragSerial type = dragSerial(toplevel->shell(), serial);
+    const DragSerial type = dragSerial(toplevel->shell(), shellSurface, serial);
     if (!shellSurface || type == DragSerial::Invalid)
         return;
     shellSurface->startResize(edge, type == DragSerial::Touch);
