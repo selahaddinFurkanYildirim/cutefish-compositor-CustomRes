@@ -47,6 +47,22 @@ portal_note() {
     printf '  systemctl --user restart xdg-desktop-portal-cutefish\n'
 }
 
+# The compositor's frame thread raises its own scheduling priority
+# (a modest nice drop at start, then a late SCHED_FIFO once the
+# session is up) so animations stay smooth under full CPU load from
+# clients. Both need a little headroom in the login limits: grant
+# it in a pam_limits drop-in for the user who logs in. Takes effect
+# at the next login; uninstall.sh removes the file again.
+install_limits() {
+    local user="${SUDO_USER:-${USER:-}}"
+    [ -n "$user" ] && [ "$user" != "root" ] || return 0
+    printf '+ sudo tee /etc/security/limits.d/10-cutefish-compositor.conf (rtprio 10, nice -5 for %s)\n' "$user"
+    if ! printf '%s - rtprio 10\n%s - nice -5\n' "$user" "$user" \
+            | sudo tee /etc/security/limits.d/10-cutefish-compositor.conf >/dev/null; then
+        printf 'Warning: could not write the priority limits file; frame\npriority will stay best-effort only.\n' >&2
+    fi
+}
+
 # --- Prebuilt fast path ---------------------------------------------------------
 # Downloads the published release tree instead of compiling. Any failure
 # falls through to the source build below.
@@ -78,6 +94,7 @@ if [ "$SKIP_INSTALL" = "0" ] && [ "$(uname -m)" = "x86_64" ] \
             --exclude='usr/bin/cutefish-compositor' \
             -xzf "$PREBUILT_DIR/$PREBUILT_ASSET" -C /
         sudo apt-mark hold cutefish-compositor >/dev/null 2>&1 || true
+        install_limits
         step "Installed prebuilt $PREBUILT_TAG. Log out and back in for the new compositor to start."
         portal_note
         exit 0
@@ -231,6 +248,7 @@ else
     sudo "$CMAKE_BIN" --install "$BUILD"
 fi
 sudo apt-mark hold cutefish-compositor >/dev/null 2>&1 || true
+install_limits
 
 step "Installed. Log out and back in for the new compositor to start."
 portal_note

@@ -43,6 +43,10 @@ if ! sudo apt-get install -y --reinstall cutefish-compositor; then
     exit 1
 fi
 
+step "Removing the frame priority limits drop-in"
+printf '%s\n' "+ sudo rm -f /etc/security/limits.d/10-cutefish-compositor.conf"
+sudo rm -f /etc/security/limits.d/10-cutefish-compositor.conf
+
 step "Deleting work directory $WORKDIR"
 rm -rf "$WORKDIR"
 
