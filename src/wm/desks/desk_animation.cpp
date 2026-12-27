@@ -111,8 +111,30 @@ void DeskAnimationBase::captureLiveDesktopWindows()
             if (!animation)
                 continue;
             const base::Rect target(base::Point(), live.bounds.size());
+            // The menu bar's shared picture captures over its desk's
+            // wallpaper: the wallpaper shows through the panel
+            // texture's glass alpha as it does live, so the copy
+            // reads at the live bar's tone instead of the fallback
+            // fill's.
+            scene::Node *wallpaper = nullptr;
+            if (window->role() == WindowRole::Panel) {
+                for (scene::WallpaperNode *candidate :
+                     m_controller->windowManager()->wallpaperNodes()) {
+                    if (candidate->absoluteGeometry().intersects(window->bounds())) {
+                        wallpaper = candidate;
+                        break;
+                    }
+                }
+            }
             const bool drawn = renderer.renderToTexture(live.texture, target, [&] {
                 renderer.clear({0, 0, 0, 0});
+                // The wallpaper is drawn first and the panel over it
+                // with the backdrop blur still suppressed: the panel's
+                // own texture already carries its glass, so letting
+                // the blur pass draw a second glass over it would
+                // wash the bar's text out for the whole slide.
+                if (wallpaper)
+                    wallpaper->render(renderer);
                 animation->renderPresented(renderer, {base::RectF(target), 1, 0, 0});
             });
             if (!drawn)
@@ -137,20 +159,34 @@ void DeskAnimationBase::captureLiveDesktopWindows()
 
 void DeskAnimationBase::requestEndingMenuBarPicture()
 {
-    if (m_overviewStrip || m_endingDesk < 0 || m_endingBarPicturePostedFor == m_endingDesk)
+    if (m_overviewStrip || m_endingDesk < 0)
         return;
-    if (!m_controller->hasScreenshotter())
-        return;
-    bool hasPanel = false;
-    for (const auto &[window, live] : m_liveDesktopWindows) {
-        if (window->role() == WindowRole::Panel && !live.deskTextures.count(m_endingDesk)) {
-            hasPanel = true;
-            break;
+    if (m_endingBarPicturePostedFor != m_endingDesk) {
+        if (!m_controller->hasScreenshotter())
+            return;
+        bool hasPanel = false;
+        for (const auto &[window, live] : m_liveDesktopWindows) {
+            if (window->role() == WindowRole::Panel && !live.deskTextures.count(m_endingDesk)) {
+                hasPanel = true;
+                break;
+            }
         }
-    }
-    if (!hasPanel)
+        if (!hasPanel)
+            return;
+        // First frame that wants this desk's picture: remember it, but
+        // capture only after a further frame's content pass, so the
+        // panel texture the capture reads already carries this desk's
+        // menus.
+        m_endingBarPicturePostedFor = m_endingDesk;
+        m_endingBarFramesSeen = 0;
+        m_endingBarCapturePosted = false;
         return;
-    m_endingBarPicturePostedFor = m_endingDesk;
+    }
+    if (m_endingBarCapturePosted)
+        return;
+    if (++m_endingBarFramesSeen < 2)
+        return;
+    m_endingBarCapturePosted = true;
     core::mainLoop()->post([animation = m_weakFactory.getWeakPtr()] {
         if (animation)
             animation->captureEndingMenuBar();
@@ -173,12 +209,10 @@ void DeskAnimationBase::captureEndingMenuBar()
         const auto *animation = dynamic_cast<scene::WindowAnimation *>(window->node());
         if (!animation)
             continue;
-        // The bar is composited over its desk's wallpaper with the
-        // backdrop blur live, as the live bar looks: suppressing the
-        // blur would bake the fallback glass fill, and sampling the
-        // empty target would bake it darker still. The clone slides
-        // in over the same wallpaper clone, so the baked backdrop
-        // lines up behind it.
+        // The bar is composited over its desk's wallpaper as the
+        // live bar looks: the wallpaper shows through the panel
+        // texture's glass alpha. The clone slides in over the same
+        // wallpaper clone, so the backdrop lines up behind it.
         scene::WallpaperNode *wallpaper = nullptr;
         base::Rect wallpaperHome;
         for (auto &[candidate, liveWallpaper] : m_liveWallpapers) {
@@ -215,8 +249,11 @@ void DeskAnimationBase::captureEndingMenuBar()
         m_controller->takeScreenshots([&](render::Renderer &renderer) {
             if (renderer.outputContext().logicalViewport.topLeft() != panelOutput.topLeft())
                 return;
+            // As in the shared capture: wallpaper first, panel over
+            // it with the backdrop blur suppressed, so the glass the
+            // panel texture already carries is the only glass drawn.
             const bool blurSuppressed = renderer.suppressBackgroundBlur;
-            renderer.suppressBackgroundBlur = wallpaper == nullptr;
+            renderer.suppressBackgroundBlur = true;
             const bool drawn = renderer.renderToTexture(texture, target, [&] {
                 renderer.clear({0, 0, 0, 0});
                 if (wallpaper)

@@ -1415,9 +1415,15 @@ TEST_F(DeskAnimationTest, TheMenuBarClonesCarryTheirOwnDesksPicture)
 
     // Between frames the posted capture photographs the ending desk's
     // bar over its settled menus; the next frame swaps it in. The
-    // starting desk's copy keeps the shared picture, which already
+    // capture is posted only after a further frame has run its
+    // content pass, so one more frame cycle passes before it lands.
+    // The starting desk's copy keeps the shared picture, which already
     // shows its own menus. The frame clock does not move, so the
     // copies sit at the same slots as before.
+    flush();
+    compositor.frameStarted(double(now));
+    flush();
+    compositor.frameStarted(double(now));
     flush();
     compositor.frameStarted(double(now));
     flush();
@@ -1465,8 +1471,13 @@ TEST_F(DeskAnimationTest, ABendRetargetsTheEndingDesksBarPicture)
     ASSERT_NE(nullptr, desks->animation());
     // Frame, then the posted capture, then the frame that swaps the
     // picture in; the clock does not move, so the strip stands still.
+    // The capture posts only after a further frame's content pass.
     compositor.frameStarted(double(now));
     flush();
+    flush();
+    compositor.frameStarted(double(now));
+    flush();
+    compositor.frameStarted(double(now));
     flush();
     compositor.frameStarted(double(now));
     flush();
@@ -1486,6 +1497,10 @@ TEST_F(DeskAnimationTest, ABendRetargetsTheEndingDesksBarPicture)
     EXPECT_EQ(2, desks->activeDeskIndex());
     compositor.frameStarted(double(now));
     flush();
+    flush();
+    compositor.frameStarted(double(now));
+    flush();
+    compositor.frameStarted(double(now));
     flush();
     compositor.frameStarted(double(now));
     flush();

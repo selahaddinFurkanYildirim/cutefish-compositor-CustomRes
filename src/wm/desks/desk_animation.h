@@ -119,8 +119,15 @@ protected:
     std::map<Window *, LiveDesktopWindow> m_liveDesktopWindows;
     // The ending desk a bar-picture capture has been posted for, so a
     // bend retargeting the strip posts one capture for the new ending
-    // desk and no more.
+    // desk and no more. The capture itself is posted only after a
+    // further frame has run its content pass: the frame that first
+    // asks for the picture still carries the starting desk's bar in
+    // the panel texture (the ending desk's menus produce into it on
+    // that frame), so capturing between the first and second frames
+    // would photograph the wrong menus.
     int m_endingBarPicturePostedFor = -1;
+    int m_endingBarFramesSeen = 0;
+    bool m_endingBarCapturePosted = false;
     // Dock/menu-bar windows whose rise (leaving a desk where they sit
     // sunk) or sink (arriving at one) the strip is driving this frame;
     // released when the strip ends. Everywhere else the bars simply
