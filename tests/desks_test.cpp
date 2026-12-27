@@ -1299,6 +1299,60 @@ TEST_F(DeskAnimationTest, TheMenuBarSlidesWithTheDeskInsteadOfHiding)
     EXPECT_TRUE(clones().empty());
 }
 
+TEST_F(DeskAnimationTest, AWindowActivatedSwitchSlidesTheMenuBarWithTheDesks)
+{
+    addDesks(1);
+    DockLayoutManager dockLayout(&manager);
+    manager.setDockLayoutManager(&dockLayout);
+    Window *panel = makeWindow();
+    panel->setBounds(base::Rect(0, 0, 1000, 32));
+    panel->setRole(WindowRole::Panel);
+    panel->setFocusPolicy(FocusPolicy::NoFocus);
+    makeWindow();
+    dockLayout.update();
+    dockLayout.advance(1000);
+    dockLayout.advance(1000 + DockLayoutManager::kSlideDurationMs);
+    ASSERT_FALSE(panel->isPresentationHidden());
+
+    desks->activateDesk(desk(1), DesksSwitchSource::DeskRestored);
+    Window *target = makeWindow();
+    desks->activateDesk(desk(0), DesksSwitchSource::DeskRestored);
+    dockLayout.update();
+    dockLayout.advance(2000);
+    dockLayout.advance(2000 + DockLayoutManager::kSlideDurationMs);
+    ASSERT_FALSE(panel->isPresentationHidden());
+
+    const auto clones = [&] {
+        std::vector<scene::Node *> found;
+        for (scene::Node *child : surfaceContainer->children())
+            if (child->name() == "desk switch desktop clone")
+                found.push_back(child);
+        return found;
+    };
+
+    // Alt-Tab: activating the other desk's window switches desks. The
+    // switch slides live, bars included, instead of cross-fading
+    // around a standing-still menu bar.
+    target->activate();
+    ASSERT_NE(nullptr, desks->animation());
+    EXPECT_TRUE(node->isLive());
+
+    compositor.frameStarted(double(now));
+    flush();
+    EXPECT_GT(panel->presentationOffset().x(), 1000);
+    EXPECT_EQ(2u, clones().size());
+
+    now += 1000;
+    compositor.frameStarted(double(now));
+    paint();
+    EXPECT_EQ(nullptr, desks->animation());
+    EXPECT_EQ(1, desks->activeDeskIndex());
+    EXPECT_EQ(target, active());
+    EXPECT_EQ(base::Point(0, 0), panel->presentationOffset());
+    EXPECT_FALSE(panel->isPresentationHidden());
+    EXPECT_TRUE(clones().empty());
+}
+
 TEST_F(DeskAnimationTest, TheMenuBarSlidesThroughIntermediateDesksWhenBending)
 {
     addDesks(2);

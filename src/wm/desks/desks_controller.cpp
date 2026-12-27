@@ -199,13 +199,17 @@ void DesksController::launchActivationAnimation(Desk *desk, DesksSwitchSource so
     // Continuous and glide switches slide the real windows; a quick switch
     // cross-fades, which only a copied frame can do. Inside the overview
     // every switch slides (the strip position drives its items), whatever
-    // the source.
+    // the source. A window-activated switch (Alt-Tab, dock activation)
+    // slides too: it is a desk change the user watches, and the bars
+    // take part in the strip only on a live switch — cross-fading left
+    // the menu bar standing still while the desks moved around it.
     OverviewController *overview = m_manager->overview();
     const bool overviewActive = overview && overview->isActive();
     const bool live = hasScreenshotter()
             && (overviewActive || source == DesksSwitchSource::DeskSwitchShortcut
                 || source == DesksSwitchSource::DeskSwitchTouchpad
-                || source == DesksSwitchSource::MiniViewButton);
+                || source == DesksSwitchSource::MiniViewButton
+                || source == DesksSwitchSource::WindowActivated);
     m_animation = std::make_unique<DeskActivationAnimation>(this, activeDeskIndex(),
                                                             deskIndex(desk), source,
                                                             updateWindowActivation, live);
