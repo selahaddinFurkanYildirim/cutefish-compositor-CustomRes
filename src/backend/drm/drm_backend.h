@@ -23,7 +23,6 @@ class EglRenderer;
 
 namespace cutefish::backend {
 
-class AmdgpuBoost;
 class DrmDevice;
 class DrmDeviceApi;
 class DrmOutput;
@@ -100,10 +99,6 @@ public:
         return m_retiringOutputs;
     }
 
-    void expectAnimation();
-    void setSleeping(bool sleeping);
-    void setSessionBlocked(bool blocked);
-
     base::Signal<> outputsInvalidated;
     void invalidateOutputsLater();
 
@@ -133,7 +128,6 @@ private:
     std::string m_driverName;
 
     std::unique_ptr<DrmDevice> m_device;
-    std::unique_ptr<AmdgpuBoost> m_boost;
     gbm_device *m_gbm = nullptr;
     uint32_t m_format = 0;
 
