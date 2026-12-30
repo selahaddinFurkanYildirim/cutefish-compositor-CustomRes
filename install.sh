@@ -103,7 +103,7 @@ install_limits() {
 # portable bundle (cutefish libraries bundled) is tried first — it
 # is the one that works on distros without cutefish packages — then
 # the plain tree. Any failure falls through to the source build.
-PREBUILT_TAG="${CUTEFISH_FORK_TAG:-fork-2026.12.27e}"
+PREBUILT_TAG="${CUTEFISH_FORK_TAG:-fork-2026.12.30}"
 if [ "$SKIP_INSTALL" = "0" ] && [ "$(uname -m)" = "x86_64" ] \
         && [ "${CUTEFISH_FORK_NO_PREBUILD:-0}" != "1" ]; then
     PREBUILT_DIR="$WORKDIR/prebuilt-$PREBUILT_TAG"
