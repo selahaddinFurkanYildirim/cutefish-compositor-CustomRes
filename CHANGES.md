@@ -1,5 +1,11 @@
 # Changelog
 
+## fork-2026.12.30 — 2026-12-30
+
+- feat(release): portable bundle for distros without cutefish packages; installer installs runtime deps via pacman/dnf/apt (322d717)
+- feat(release): clear debian/archlinux asset names; installer picks by distro family (6d0dfab)
+
+
 ## fork-2026.12.27e — 2026-12-27
 
 - fix(compositor): late SCHED_FIFO frame thread under load; installer grants rtprio/nice limits (47400de)
