@@ -135,11 +135,65 @@ DESTDIR="$STAGE" cmake --install "$BUILD_DIR" --prefix /usr >/dev/null
 cp data/cutefish-auth data/cutefish-auth-fingerprint "$STAGE/etc/pam.d/"
 tar -czf "$ASSET" -C "$STAGE" usr etc
 
+# --- Portable bundle ---------------------------------------------------------
+# The same tree plus every non-system library the binaries link
+# against (the cutefish toolkit/framework clients, ICU, and friends
+# whose sonames move between distro releases), found again through
+# an $ORIGIN-relative rpath. The libc/libstdc++/GL/EGL/GBM/DRM stack
+# stays the host's — those sonames are stable and the GL drivers
+# must match the running kernel. This is the asset install.sh
+# prefers on distros without cutefish packages (Arch and friends),
+# so those users get the one-command install, not a source build.
+PORTABLE_STAGE="$WORKDIR/prebuilt-$TAG/portable-root"
+PORTABLE_ASSET="$ASSET_DIR/cutefish-compositor-$TAG-portable-linux-x86_64.tar.gz"
+step "Packaging portable bundle $PORTABLE_ASSET"
+rm -rf "$PORTABLE_STAGE"
+mkdir -p "$PORTABLE_STAGE"
+cp -a "$STAGE/usr" "$STAGE/etc" "$PORTABLE_STAGE/"
+python3 - "$PORTABLE_STAGE" <<'PYEOF'
+import os, re, shutil, subprocess, sys
+stage = sys.argv[1]
+lib_dir = os.path.join(stage, "usr/lib/cutefish-compositor")
+os.makedirs(lib_dir, exist_ok=True)
+skip = re.compile(r"^(ld-linux|libc\.|libm\.|libstdc\+\+|libgcc_s|libEGL\.|libGLESv2|libGLdispatch|libgbm\.|libdrm\.|libudev\.|libsystemd\.)")
+def libs_of(path):
+    out = subprocess.run(["ldd", path], capture_output=True, text=True).stdout
+    found = []
+    for line in out.splitlines():
+        m = re.match(r"\s*(\S+)\s+=>\s+(\S+)", line)
+        if m and not skip.match(m.group(1)):
+            found.append((m.group(1), m.group(2)))
+    return found
+queue = []
+for root, _, files in os.walk(os.path.join(stage, "usr")):
+    for name in files:
+        p = os.path.join(root, name)
+        if os.path.isfile(p) and os.access(p, os.X_OK) and not p.endswith(".so"):
+            queue.append(p)
+seen = set()
+while queue:
+    lib = queue.pop()
+    for soname, resolved in libs_of(lib):
+        dest = os.path.join(lib_dir, soname)
+        if dest in seen:
+            continue
+        seen.add(dest)
+        shutil.copyfile(os.path.realpath(resolved), dest)
+        queue.append(dest)
+print(f"bundled {len(seen)} libraries")
+PYEOF
+find "$PORTABLE_STAGE/usr/bin" "$PORTABLE_STAGE/usr/libexec" -type f \
+    -exec patchelf --set-rpath '$ORIGIN/../lib/cutefish-compositor' {} + 2>/dev/null || true
+find "$PORTABLE_STAGE/usr/lib/cutefish-compositor" -type f \
+    -exec patchelf --set-rpath '$ORIGIN' {} + 2>/dev/null || true
+tar -czf "$PORTABLE_ASSET" -C "$PORTABLE_STAGE" usr etc
+
 # --- Publish -----------------------------------------------------------------
 NOTES=$(mktemp)
 {
-    printf 'Prebuilt x86_64 build of this fork (main at %s), built on Debian trixie (glibc 2.41).\n' \
+    printf 'Prebuilt x86_64 build of this fork (main at %s), built on Debian trixie (glibc 2.41).\n\n' \
         "$(git rev-parse --short HEAD)"
+    printf 'Two assets: the plain tree (Debian-family, with the distro cutefish\npackages) and the portable bundle (cutefish libraries bundled, for\ndistros without them, e.g. Arch). install.sh picks the portable one\nfirst and installs the runtime dependencies with pacman, dnf or apt.\n'
     section=$(awk -v tag="## $TAG" '$0 ~ "^" tag " " { flag = 1; next } /^## / { flag = 0 } flag' CHANGES.md)
     if [ -n "$(printf '%s' "$section" | tr -d '[:space:]')" ]; then
         printf '\nChanges in this release:\n'
@@ -151,7 +205,7 @@ NOTES=$(mktemp)
 } > "$NOTES"
 
 step "Publishing release $TAG"
-gh release create "$TAG" "$ASSET" --repo "$REPO" \
+gh release create "$TAG" "$ASSET" "$PORTABLE_ASSET" --repo "$REPO" \
     --title "Fork prebuilt $(printf '%s' "${TAG#fork-}" | tr '.' '-')" \
     --notes-file "$NOTES"
 rm -f "$NOTES"
