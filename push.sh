@@ -124,7 +124,7 @@ g++ -O3 -DNDEBUG -std=c++20 "${PAM_INCLUDE[@]}" \
 # --- Package -----------------------------------------------------------------
 STAGE="$WORKDIR/prebuilt-$TAG/root"
 ASSET_DIR="$WORKDIR/prebuilt-$TAG"
-ASSET="$ASSET_DIR/cutefish-compositor-$TAG-linux-x86_64.tar.gz"
+ASSET="$ASSET_DIR/cutefish-compositor-$TAG-debian-x86_64.tar.gz"
 step "Packaging $ASSET"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/etc/pam.d"
@@ -145,7 +145,7 @@ tar -czf "$ASSET" -C "$STAGE" usr etc
 # prefers on distros without cutefish packages (Arch and friends),
 # so those users get the one-command install, not a source build.
 PORTABLE_STAGE="$WORKDIR/prebuilt-$TAG/portable-root"
-PORTABLE_ASSET="$ASSET_DIR/cutefish-compositor-$TAG-portable-linux-x86_64.tar.gz"
+PORTABLE_ASSET="$ASSET_DIR/cutefish-compositor-$TAG-archlinux-x86_64.tar.gz"
 step "Packaging portable bundle $PORTABLE_ASSET"
 rm -rf "$PORTABLE_STAGE"
 mkdir -p "$PORTABLE_STAGE"
@@ -193,7 +193,7 @@ NOTES=$(mktemp)
 {
     printf 'Prebuilt x86_64 build of this fork (main at %s), built on Debian trixie (glibc 2.41).\n\n' \
         "$(git rev-parse --short HEAD)"
-    printf 'Two assets: the plain tree (Debian-family, with the distro cutefish\npackages) and the portable bundle (cutefish libraries bundled, for\ndistros without them, e.g. Arch). install.sh picks the portable one\nfirst and installs the runtime dependencies with pacman, dnf or apt.\n'
+    printf 'Two assets, by distro family: -debian- is the plain tree for\nDebian-family systems (with the distro cutefish packages), and\n-archlinux- is the portable bundle with the cutefish libraries\nbundled, for Arch and any distro without them. install.sh picks\nthe asset for your distro family and installs the runtime\ndependencies with pacman, dnf or apt.\n'
     section=$(awk -v tag="## $TAG" '$0 ~ "^" tag " " { flag = 1; next } /^## / { flag = 0 } flag' CHANGES.md)
     if [ -n "$(printf '%s' "$section" | tr -d '[:space:]')" ]; then
         printf '\nChanges in this release:\n'

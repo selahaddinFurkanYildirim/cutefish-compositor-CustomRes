@@ -107,9 +107,19 @@ PREBUILT_TAG="${CUTEFISH_FORK_TAG:-fork-2026.12.30}"
 if [ "$SKIP_INSTALL" = "0" ] && [ "$(uname -m)" = "x86_64" ] \
         && [ "${CUTEFISH_FORK_NO_PREBUILD:-0}" != "1" ]; then
     PREBUILT_DIR="$WORKDIR/prebuilt-$PREBUILT_TAG"
-    for PREBUILT_ASSET in \
-            "cutefish-compositor-$PREBUILT_TAG-portable-linux-x86_64.tar.gz" \
-            "cutefish-compositor-$PREBUILT_TAG-linux-x86_64.tar.gz"; do
+    # Asset for this distro family first: the archlinux bundle
+    # (cutefish libraries bundled) on pacman systems, the plain
+    # debian tree on apt systems, the bundle everywhere else.
+    ARCH_ASSET="cutefish-compositor-$PREBUILT_TAG-archlinux-x86_64.tar.gz"
+    DEBIAN_ASSET="cutefish-compositor-$PREBUILT_TAG-debian-x86_64.tar.gz"
+    if command -v pacman >/dev/null 2>&1; then
+        PREBUILT_CANDIDATES="$ARCH_ASSET $DEBIAN_ASSET"
+    elif command -v apt-get >/dev/null 2>&1; then
+        PREBUILT_CANDIDATES="$DEBIAN_ASSET $ARCH_ASSET"
+    else
+        PREBUILT_CANDIDATES="$ARCH_ASSET $DEBIAN_ASSET"
+    fi
+    for PREBUILT_ASSET in $PREBUILT_CANDIDATES; do
         step "Trying prebuilt release $PREBUILT_TAG ($PREBUILT_ASSET)"
         mkdir -p "$PREBUILT_DIR"
         PREBUILT_ROOT="$PREBUILT_DIR/root-${PREBUILT_ASSET%.tar.gz}"
