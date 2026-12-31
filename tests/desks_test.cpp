@@ -1444,6 +1444,80 @@ TEST_F(DeskAnimationTest, TheMenuBarClonesCarryTheirOwnDesksPicture)
     EXPECT_TRUE(clones().empty());
 }
 
+TEST_F(DeskAnimationTest, TheMenuBarCapturesTheFullscreenAppsStripForItsDeskPicture)
+{
+    addDesks(1);
+    DockLayoutManager dockLayout(&manager);
+    manager.setDockLayoutManager(&dockLayout);
+    Window *panel = makeWindow();
+    panel->setBounds(base::Rect(0, 0, 1000, 32));
+    panel->setRole(WindowRole::Panel);
+    panel->setFocusPolicy(FocusPolicy::NoFocus);
+    Window *first = makeWindow();
+    dockLayout.update();
+    dockLayout.advance(1000);
+    dockLayout.advance(1000 + DockLayoutManager::kSlideDurationMs);
+    ASSERT_FALSE(panel->isPresentationHidden());
+
+    // The second desk holds a fullscreen window under its active one.
+    desks->activateDesk(desk(1), DesksSwitchSource::DeskRestored);
+    Window *fullscreen = makeWindow();
+    fullscreen->setBounds(kOutput);
+    fullscreen->setFullscreen(true);
+    Window *second = makeWindow();
+    desks->activateDesk(desk(0), DesksSwitchSource::DeskRestored);
+    dockLayout.update();
+    dockLayout.advance(2000);
+    dockLayout.advance(2000 + DockLayoutManager::kSlideDurationMs);
+    ASSERT_FALSE(panel->isPresentationHidden());
+    ASSERT_EQ(first, active());
+
+    const auto clones = [&] {
+        std::vector<scene::TextureNode *> found;
+        for (scene::Node *child : surfaceContainer->children())
+            if (child->name() == "desk switch desktop clone")
+                found.push_back(static_cast<scene::TextureNode *>(child));
+        return found;
+    };
+    const auto pictureAt = [&](const base::Rect &geometry) {
+        for (const scene::TextureNode *clone : clones())
+            if (clone->geometry() == geometry)
+                return clone->texture();
+        return static_cast<render::Texture *>(nullptr);
+    };
+    const base::Rect startingSlot = panel->contentBounds();
+    const base::Rect endingSlot = panel->contentBounds().translated(base::Point(1050, 0));
+
+    desks->activateDesk(desk(1), DesksSwitchSource::DeskSwitchShortcut);
+    ASSERT_NE(nullptr, desks->animation());
+    EXPECT_EQ(second, active());
+
+    compositor.frameStarted(double(now));
+    flush();
+    ASSERT_EQ(2u, clones().size());
+
+    flush();
+    compositor.frameStarted(double(now));
+    flush();
+    compositor.frameStarted(double(now));
+    flush();
+    compositor.frameStarted(double(now));
+    flush();
+    render::Texture *starting = pictureAt(startingSlot);
+    render::Texture *ending = pictureAt(endingSlot);
+    ASSERT_NE(nullptr, starting);
+    ASSERT_NE(nullptr, ending);
+    // The inactive fullscreen window does not suppress the capture: the
+    // ending bar gets its own picture with the app's top strip baked in.
+    EXPECT_NE(starting, ending);
+
+    now += 1000;
+    compositor.frameStarted(double(now));
+    paint();
+    EXPECT_EQ(nullptr, desks->animation());
+    EXPECT_TRUE(clones().empty());
+}
+
 TEST_F(DeskAnimationTest, ABendRetargetsTheEndingDesksBarPicture)
 {
     addDesks(2);

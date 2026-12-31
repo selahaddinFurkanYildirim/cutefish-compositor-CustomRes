@@ -125,21 +125,42 @@ void DeskAnimationBase::captureLiveDesktopWindows()
                     }
                 }
             }
+            // A fullscreen app covers the bar's rows: its top strip is the
+            // backdrop the live bar blurs, so bake it into the picture too.
+            Window *barFullscreen = nullptr;
+            base::Point barFullscreenOffset;
+            if (window->role() == WindowRole::Panel && m_liveOriginDesk >= 0) {
+                barFullscreen = fullscreenWindowOnDesk(
+                        m_controller->deskAt(m_liveOriginDesk),
+                        m_controller->windowManager()->outputBoundsFor(window));
+                if (barFullscreen) {
+                    barFullscreenOffset = barFullscreen->presentationOffset();
+                    barFullscreen->setPresentationOffset({});
+                }
+            }
             // A presented window bakes its snapshot blur-free and then draws
             // its backdrop blur once into this texture; let the bar do that so
             // its sliding copy keeps the live frosted look. Desktop icons have
-            // no blur and stay suppressed. The wallpaper drawn below is the
-            // backdrop the bar's blur samples.
+            // no blur and stay suppressed. The wallpaper and fullscreen strip
+            // drawn below are the backdrop the bar's blur samples.
             renderer.suppressBackgroundBlur = window->role() != WindowRole::Panel;
             const bool drawn = renderer.renderToTexture(live.texture, target, [&] {
                 renderer.clear({0, 0, 0, 0});
-                // Wallpaper first as the bar's backdrop, then the panel: its
-                // presented blur softens that wallpaper before the bar's fill
-                // and text are drawn over it, instead of sliding a sharp strip.
+                // Wallpaper first, then a fullscreen app over it, then the
+                // panel: its presented blur softens that backdrop before the
+                // bar's fill and text are drawn over it.
                 if (wallpaper)
                     wallpaper->render(renderer);
+                if (barFullscreen) {
+                    if (const auto *fullscreenAnimation =
+                                dynamic_cast<scene::WindowAnimation *>(barFullscreen->node()))
+                        fullscreenAnimation->renderPresented(
+                                renderer, {base::RectF(barFullscreen->bounds()), 1, 0, 0});
+                }
                 animation->renderPresented(renderer, {base::RectF(target), 1, 0, 0});
             });
+            if (barFullscreen)
+                barFullscreen->setPresentationOffset(barFullscreenOffset);
             if (!drawn)
                 live.texture.reset();
             else
@@ -206,12 +227,17 @@ void DeskAnimationBase::captureEndingMenuBar()
         if (window->role() != WindowRole::Panel || live.deskTextures.count(m_endingDesk))
             continue;
         const base::Rect output = manager->outputBoundsFor(window);
-        // A fullscreen desk has no menu bar of its own to show.
-        if (fullscreenOnDesk(ending, output))
-            continue;
         const auto *animation = dynamic_cast<scene::WindowAnimation *>(window->node());
         if (!animation)
             continue;
+        // A fullscreen app owns the bar's rows on this desk: bake its top
+        // strip into the capture so the bar blurs the app, not the wallpaper.
+        Window *fullscreen = fullscreenWindowOnDesk(ending, output);
+        base::Point fullscreenOffset;
+        if (fullscreen) {
+            fullscreenOffset = fullscreen->presentationOffset();
+            fullscreen->setPresentationOffset({});
+        }
         // The bar is composited over its desk's wallpaper as the
         // live bar looks: the wallpaper shows through the panel
         // texture's glass alpha. The clone slides in over the same
@@ -261,6 +287,12 @@ void DeskAnimationBase::captureEndingMenuBar()
                 renderer.clear({0, 0, 0, 0});
                 if (wallpaper)
                     wallpaper->render(renderer);
+                if (fullscreen) {
+                    if (const auto *fullscreenAnimation =
+                                dynamic_cast<scene::WindowAnimation *>(fullscreen->node()))
+                        fullscreenAnimation->renderPresented(
+                                renderer, {base::RectF(fullscreen->bounds()), 1, 0, 0});
+                }
                 animation->renderPresented(renderer, {base::RectF(target), 1, 0, 0});
             });
             renderer.suppressBackgroundBlur = blurSuppressed;
@@ -268,6 +300,8 @@ void DeskAnimationBase::captureEndingMenuBar()
                 texture.reset();
         });
         window->setPresentationHidden(savedHidden);
+        if (fullscreen)
+            fullscreen->setPresentationOffset(fullscreenOffset);
         if (wallpaperMoved)
             wallpaper->setGeometry(wallpaperRestore);
         if (texture) {
@@ -306,6 +340,22 @@ bool DeskAnimationBase::fullscreenOnDesk(const Desk *desk, const base::Rect &out
         if (candidate->stateType() == WindowStateType::Fullscreen)
             return true;
     return false;
+}
+
+Window *DeskAnimationBase::fullscreenWindowOnDesk(const Desk *desk, const base::Rect &output) const
+{
+    if (!desk)
+        return nullptr;
+    WindowManager *manager = m_controller->windowManager();
+    for (auto it = manager->windows().rbegin(); it != manager->windows().rend(); ++it) {
+        Window *candidate = *it;
+        if (candidate->role() == WindowRole::Normal && !candidate->isPopup()
+                && candidate->stateType() == WindowStateType::Fullscreen
+                && m_controller->deskOf(candidate) == desk
+                && manager->outputBoundsFor(candidate) == output)
+            return candidate;
+    }
+    return nullptr;
 }
 
 void DeskAnimationBase::applyLiveStrip(double position)

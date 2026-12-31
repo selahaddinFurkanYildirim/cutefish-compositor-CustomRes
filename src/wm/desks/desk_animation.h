@@ -84,6 +84,10 @@ protected:
     // Whether the desk's would-be active window is fullscreen, which is
     // what hides the menu bar there (see the layout's own reading).
     bool fullscreenOnDesk(const Desk *desk, const base::Rect &output) const;
+    // The topmost fullscreen window on the desk/output, active or not.
+    // A floating window may be active above it; the fullscreen app still
+    // owns the rows behind the menu bar and is what the bar blurs.
+    Window *fullscreenWindowOnDesk(const Desk *desk, const base::Rect &output) const;
     void applyLiveStrip(double position);
     void clearLiveStrip();
     void stopScreenshotTimeout() { m_screenshotTimeout.stop(); }
