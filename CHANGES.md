@@ -1,5 +1,10 @@
 # Changelog
 
+## fork-2026.12.31c — 2026-12-31
+
+- fix(desks): blur the fullscreen app strip in sliding menu bars (ba36a3a)
+
+
 ## fork-2026.12.31b — 2026-12-31
 
 - fix(release): ship the portable bundle with system-auth PAM config (7a43b25)
