@@ -161,7 +161,7 @@ def libs_of(path):
     found = []
     for line in out.splitlines():
         m = re.match(r"\s*(\S+)\s+=>\s+(\S+)", line)
-        if m and not skip.match(m.group(1)):
+        if m and not skip.match(os.path.basename(m.group(1))):
             found.append((m.group(1), m.group(2)))
     return found
 queue = []
@@ -174,7 +174,7 @@ seen = set()
 while queue:
     lib = queue.pop()
     for soname, resolved in libs_of(lib):
-        dest = os.path.join(lib_dir, soname)
+        dest = os.path.join(lib_dir, os.path.basename(soname))
         if dest in seen:
             continue
         seen.add(dest)
