@@ -103,7 +103,6 @@ void DeskAnimationBase::captureLiveDesktopWindows()
     // the wallpaper layers already do.
     m_controller->takeScreenshots([this](render::Renderer &renderer) {
         const bool blurSuppressed = renderer.suppressBackgroundBlur;
-        renderer.suppressBackgroundBlur = true;
         for (auto &[window, live] : m_liveDesktopWindows) {
             if (live.texture)
                 continue;
@@ -126,13 +125,17 @@ void DeskAnimationBase::captureLiveDesktopWindows()
                     }
                 }
             }
+            // A presented window bakes its snapshot blur-free and then draws
+            // its backdrop blur once into this texture; let the bar do that so
+            // its sliding copy keeps the live frosted look. Desktop icons have
+            // no blur and stay suppressed. The wallpaper drawn below is the
+            // backdrop the bar's blur samples.
+            renderer.suppressBackgroundBlur = window->role() != WindowRole::Panel;
             const bool drawn = renderer.renderToTexture(live.texture, target, [&] {
                 renderer.clear({0, 0, 0, 0});
-                // The wallpaper is drawn first and the panel over it
-                // with the backdrop blur still suppressed: the panel's
-                // own texture already carries its glass, so letting
-                // the blur pass draw a second glass over it would
-                // wash the bar's text out for the whole slide.
+                // Wallpaper first as the bar's backdrop, then the panel: its
+                // presented blur softens that wallpaper before the bar's fill
+                // and text are drawn over it, instead of sliding a sharp strip.
                 if (wallpaper)
                     wallpaper->render(renderer);
                 animation->renderPresented(renderer, {base::RectF(target), 1, 0, 0});
@@ -249,11 +252,11 @@ void DeskAnimationBase::captureEndingMenuBar()
         m_controller->takeScreenshots([&](render::Renderer &renderer) {
             if (renderer.outputContext().logicalViewport.topLeft() != panelOutput.topLeft())
                 return;
-            // As in the shared capture: wallpaper first, panel over
-            // it with the backdrop blur suppressed, so the glass the
-            // panel texture already carries is the only glass drawn.
+            // As in the shared capture: wallpaper first as the backdrop, then
+            // the panel with its presented backdrop blur enabled, so the
+            // ending desk's sliding bar is frosted like the live bar.
             const bool blurSuppressed = renderer.suppressBackgroundBlur;
-            renderer.suppressBackgroundBlur = true;
+            renderer.suppressBackgroundBlur = false;
             const bool drawn = renderer.renderToTexture(texture, target, [&] {
                 renderer.clear({0, 0, 0, 0});
                 if (wallpaper)
