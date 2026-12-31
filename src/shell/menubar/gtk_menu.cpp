@@ -124,6 +124,20 @@ GtkMenu::GtkMenu(dbus::Connection *bus, compositor::GtkMenuAddress address)
         }));
         describeActions(prefix);
     }
+    // The appmenu-gtk-module bridge exports the action group backing its own
+    // "unity." namespace on the menu bar object itself, rather than on the
+    // app/window action paths. Describe that object too so those items resolve.
+    if (!m_address.menubarPath.empty() && m_address.menubarPath != m_address.windowPath
+        && m_address.menubarPath != m_address.applicationPath) {
+        const dbus::Proxy &menuProxy =
+                m_actionProxies
+                        .emplace("menu", dbus::Proxy(bus, m_address.busName, m_address.menubarPath, kActionsInterface))
+                        .first->second;
+        m_matches.push_back(menuProxy.onSignal("Changed", [this](const dbus::Message &message) {
+            onActionsChanged("menu", message);
+        }));
+        describeActions("menu");
+    }
     if (m_loading == 0)
         scheduleRebuild();
 }
@@ -334,11 +348,22 @@ const GtkMenu::Action *GtkMenu::findAction(const std::string &name) const
     const size_t dot = name.find('.');
     if (dot == std::string::npos)
         return nullptr;
-    const auto group = m_actions.find(name.substr(0, dot));
-    if (group == m_actions.end())
-        return nullptr;
-    const auto it = group->second.find(name.substr(dot + 1));
-    return it == group->second.end() ? nullptr : &it->second;
+    const std::string suffix = name.substr(dot + 1);
+    if (const auto group = m_actions.find(name.substr(0, dot)); group != m_actions.end()) {
+        if (const auto it = group->second.find(suffix); it != group->second.end())
+            return &it->second;
+    }
+    // Third-party menu exporters namespace actions after their own protocol
+    // (the appmenu bridge uses "unity.") while describing them on a shared
+    // object whose group key here is "app", "win" or "menu". Resolve by the
+    // un-prefixed action name across every described group.
+    for (const auto &[prefix, actions] : m_actions) {
+        if (const auto it = actions.find(suffix); it != actions.end())
+            return &it->second;
+        if (const auto it = actions.find(name); it != actions.end())
+            return &it->second;
+    }
+    return nullptr;
 }
 
 // An action whose parameter type does not match the target is disabled; a
