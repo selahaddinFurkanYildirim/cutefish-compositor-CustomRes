@@ -90,6 +90,9 @@ private:
     int32_t idFor(const std::string &key);
     void applyAction(compositor::MenuItem &item, const Entry &entry, const Target &target) const;
     const Action *findAction(const std::string &name) const;
+    // Maps a menu action name ("win.foo", "unity.bar") to the D-Bus action
+    // group proxy that actually exports it and the un-prefixed name to send.
+    std::pair<std::string, std::string> actionRoute(const std::string &fullName) const;
     void setActionState(const std::string &name, bool state);
     bool loaded(int exporter, uint32_t group) const;
 

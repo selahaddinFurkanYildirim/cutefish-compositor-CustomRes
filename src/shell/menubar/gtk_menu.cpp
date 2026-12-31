@@ -366,6 +366,28 @@ const GtkMenu::Action *GtkMenu::findAction(const std::string &name) const
     return nullptr;
 }
 
+std::pair<std::string, std::string> GtkMenu::actionRoute(const std::string &name) const
+{
+    const size_t dot = name.find('.');
+    if (dot == std::string::npos)
+        return {};
+    const std::string prefix = name.substr(0, dot);
+    const std::string suffix = name.substr(dot + 1);
+    // The protocol's own app./win. groups are addressed by prefix directly.
+    if (m_actionProxies.count(prefix))
+        return {prefix, suffix};
+    // Third-party exporters (the appmenu bridge's "unity." namespace) keep the
+    // prefix only in the menu model and describe the actions on a shared
+    // object stored under another group key, so route by where the action is.
+    for (const auto &[group, actions] : m_actions) {
+        if (actions.count(suffix))
+            return {group, suffix};
+        if (actions.count(name))
+            return {group, name};
+    }
+    return {};
+}
+
 // An action whose parameter type does not match the target is disabled; a
 // target with a state is a radio item, a boolean state without one a check
 // item.
@@ -534,12 +556,12 @@ void GtkMenu::prepare(int32_t id)
 
 void GtkMenu::setActionState(const std::string &name, bool state)
 {
-    const size_t dot = name.find('.');
-    if (dot == std::string::npos)
+    const auto [group, actionName] = actionRoute(name);
+    if (group.empty())
         return;
-    const auto proxy = m_actionProxies.find(name.substr(0, dot));
+    const auto proxy = m_actionProxies.find(group);
     if (proxy != m_actionProxies.end())
-        proxy->second.send("SetState", name.substr(dot + 1), dbus::Variant(state), dbus::VariantMap());
+        proxy->second.send("SetState", actionName, dbus::Variant(state), dbus::VariantMap());
 }
 
 void GtkMenu::opened(int32_t id)
@@ -561,17 +583,16 @@ void GtkMenu::activate(int32_t id)
     const auto it = m_targets.find(id);
     if (it == m_targets.end() || it->second.action.empty())
         return;
-    const std::string &name = it->second.action;
-    const size_t dot = name.find('.');
-    if (dot == std::string::npos)
+    const auto [group, actionName] = actionRoute(it->second.action);
+    if (group.empty())
         return;
-    const auto proxy = m_actionProxies.find(name.substr(0, dot));
+    const auto proxy = m_actionProxies.find(group);
     if (proxy == m_actionProxies.end())
         return;
     std::vector<dbus::Variant> parameter;
     if (it->second.parameter)
         parameter.push_back(*it->second.parameter);
-    proxy->second.send("Activate", name.substr(dot + 1), parameter, dbus::VariantMap());
+    proxy->second.send("Activate", actionName, parameter, dbus::VariantMap());
 }
 
 } // namespace cutefish::shell
