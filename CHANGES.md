@@ -1,5 +1,12 @@
 # Changelog
 
+## fork-2026.12.31 — 2026-12-31
+
+- fix(drm): remove amdgpu peak pstate boost and request high EGL context priority (f1c5c57)
+- fix(desks): keep the menu bar frosted during live desk switches (7f3c034)
+- fix(menubar): clamp the bar blur to its own strip (80ed0a6)
+
+
 ## fork-2026.12.30 — 2026-12-30
 
 - feat(release): portable bundle for distros without cutefish packages; installer installs runtime deps via pacman/dnf/apt (322d717)
