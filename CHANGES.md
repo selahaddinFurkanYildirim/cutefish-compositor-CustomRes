@@ -1,5 +1,10 @@
 # Changelog
 
+## fork-2026.12.31b — 2026-12-31
+
+- fix(release): ship the portable bundle with system-auth PAM config (7a43b25)
+
+
 ## fork-2026.12.31 — 2026-12-31
 
 - fix(drm): remove amdgpu peak pstate boost and request high EGL context priority (f1c5c57)
