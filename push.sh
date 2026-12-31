@@ -150,6 +150,11 @@ step "Packaging portable bundle $PORTABLE_ASSET"
 rm -rf "$PORTABLE_STAGE"
 mkdir -p "$PORTABLE_STAGE"
 cp -a "$STAGE/usr" "$STAGE/etc" "$PORTABLE_STAGE/"
+# The portable bundle targets Arch/Fedora-style PAM layouts, where
+# system-auth replaces Debian's common-* includes; the plain tree above
+# keeps the Debian variants for Debian-family systems.
+cp data/cutefish-auth-fedora "$PORTABLE_STAGE/etc/pam.d/cutefish-auth"
+cp data/cutefish-auth-fingerprint-fedora "$PORTABLE_STAGE/etc/pam.d/cutefish-auth-fingerprint"
 python3 - "$PORTABLE_STAGE" <<'PYEOF'
 import os, re, shutil, subprocess, sys
 stage = sys.argv[1]
