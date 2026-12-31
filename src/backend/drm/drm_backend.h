@@ -10,6 +10,7 @@
 #include "display/custom_mode.h"
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <string>
 #include <utility>
@@ -38,7 +39,7 @@ public:
     DrmBackend(const DrmBackend &) = delete;
     DrmBackend &operator=(const DrmBackend &) = delete;
 
-    // An empty `devicePath` picks the first card with atomic modesetting.
+    // An empty `devicePath` picks the card selectDisplayDevice() prefers.
     bool open(const std::string &devicePath = {});
 
     bool createOutputs();
@@ -106,6 +107,9 @@ private:
     void invalidateOutputs();
     void stopWatching();
     void onDrmEvent();
+    void readFlips();
+    void dispatchFlips();
+    bool waitForFlip();
     void onSessionActiveChanged(bool active);
     void closeDevice();
     void retireDevice();
@@ -123,6 +127,7 @@ private:
 
     bool m_monotonicPresentationClock = false;
     int m_fd = -1;
+    bool m_atomic = false;
     int m_deviceId = -1;
     std::string m_devicePath;
     std::string m_driverName;
@@ -143,6 +148,14 @@ private:
     std::vector<display::CustomModeSpec> m_customModes;
     uint64_t m_topologyEpoch = 0;
     std::vector<std::unique_ptr<DrmOutput::FlipEvent>> m_retiredEvents;
+    struct Flip {
+        DrmOutput::FlipEvent *event = nullptr;
+        uint32_t seconds = 0;
+        uint32_t microseconds = 0;
+        uint32_t sequence = 0;
+    };
+    // Read from the kernel but not yet passed to their outputs.
+    std::deque<Flip> m_flips;
 };
 
 } // namespace cutefish::backend
