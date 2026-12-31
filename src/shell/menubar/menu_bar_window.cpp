@@ -46,7 +46,14 @@ namespace cutefish::shell {
 using Panel = MenuBarPanels::Panel;
 
 static constexpr double kMenuGap = 6;
-static constexpr double kBackgroundAlpha = 0.6;
+// The adaptive mean tint keeps text contrast over any wallpaper. It stays
+// light enough that the local backdrop blur reads as frosted glass rather
+// than a flat averaged strip.
+static constexpr double kBackgroundAlpha = 0.45;
+// The bar is only 32 px tall: a sigma near its height averages the windows
+// directly below the exclusive strip. The blur is clamped to the bar's own
+// rows, so this only softens the wallpaper pixels behind the bar.
+static constexpr float kBackgroundBlurSigma = 14.0f;
 
 class MenuBarWindow::Root final : public ui::RowLayout
 {
@@ -366,7 +373,12 @@ void MenuBarWindow::updatePlateBlur()
         if (bar == m_blurPlate)
             return;
         m_blurPlate = bar;
-        m_window->setBackgroundBlur(base::Rect(0, 0, size.width(), size.height()), 0);
+        // Plain gaussian (no lens refraction), sized for a 32 px strip and
+        // clamped to it: only the pixels behind the bar are blurred.
+        render::GlassParams glass;
+        glass.plainSigma = kBackgroundBlurSigma;
+        glass.clampToLens = true;
+        m_window->setBackgroundBlur(base::Rect(0, 0, size.width(), size.height()), 0, glass);
         return;
     }
     // A surface has one blur, so one plate shows at a time.

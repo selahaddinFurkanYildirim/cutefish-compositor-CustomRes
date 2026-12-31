@@ -445,16 +445,25 @@ void BackdropFilter::draw(Renderer &renderer, const base::RectF &exactLens, int 
         captured = captured.expandedTo(
                 base::Size(int(std::ceil(exact.width())) + 1, int(std::ceil(exact.height())) + 1));
     }
-    const int halo = base::ceilToInt(backdropSupport(glass) * scale);
-    // Moved inside the output rather than cut by its edge, so its size and
-    // scratch textures stay the same near the edge.
-    base::Rect coverage(visibleBounds.topLeft() - base::Point(halo, halo),
-                   captured + base::Size(2 * halo, 2 * halo));
-    coverage.moveLeft(std::clamp(coverage.left(), output.left(),
-                                 std::max(output.left(), output.right() - coverage.width())));
-    coverage.moveTop(std::clamp(coverage.top(), output.top(),
-                                std::max(output.top(), output.bottom() - coverage.height())));
-    coverage = coverage.intersected(output);
+    base::Rect coverage;
+    if (glass.clampToLens) {
+        // Capture exactly the lens, with no kernel-support halo. Taps past an
+        // edge clamp to its edge texel (setGaussianClamp), so a short bar at
+        // the screen edge blurs its own strip instead of the windows that sit
+        // directly outside it.
+        coverage = visibleBounds;
+    } else {
+        const int halo = base::ceilToInt(backdropSupport(glass) * scale);
+        // Moved inside the output rather than cut by its edge, so its size and
+        // scratch textures stay the same near the edge.
+        coverage = base::Rect(visibleBounds.topLeft() - base::Point(halo, halo),
+                              captured + base::Size(2 * halo, 2 * halo));
+        coverage.moveLeft(std::clamp(coverage.left(), output.left(),
+                                     std::max(output.left(), output.right() - coverage.width())));
+        coverage.moveTop(std::clamp(coverage.top(), output.top(),
+                                    std::max(output.top(), output.bottom() - coverage.height())));
+        coverage = coverage.intersected(output);
+    }
     const std::optional<Color> opaque = glass.ignoresOpaqueBackdrop ? std::nullopt : opaqueBackdrop();
     // Wide enough that the glass's sampling margin stays inside it.
     const base::Size reduced = opaque

@@ -506,11 +506,17 @@ TEST_F(MenuBarViewTest, ItsBackgroundTakesTheWallpapersMeanColour)
     bar->menuBar().setBackgroundShown(true);
     EXPECT_EQ(base::Rect(0, 0, bar->window()->geometry().width(), shell::MenuBarWindow::kHeight),
               surface->backgroundBlurRect());
+    // The bar blurs only its own strip: a plain gaussian clamped to the bar
+    // rect, not the large halo that averaged the windows below it.
+    const render::GlassParams &barGlass = surface->glass();
+    EXPECT_FALSE(barGlass.enabled);
+    EXPECT_TRUE(barGlass.clampToLens);
+    EXPECT_FLOAT_EQ(14.0f, barGlass.plainSigma);
     bar->backdrop().setColor(ui::Color::rgb(0x9CC8E2));
-    EXPECT_EQ(ui::Color::rgb(0x9CC8E2).withAlpha(0.6), bar->fill());
+    EXPECT_EQ(ui::Color::rgb(0x9CC8E2).withAlpha(0.45), bar->fill());
     EXPECT_FALSE(bar->lightContents());
     bar->backdrop().setColor(ui::Color::rgb(0x203040));
-    EXPECT_EQ(ui::Color::rgb(0x203040).withAlpha(0.6), bar->fill());
+    EXPECT_EQ(ui::Color::rgb(0x203040).withAlpha(0.45), bar->fill());
     EXPECT_TRUE(bar->lightContents());
 
     render::setOpaqueBackdrop(render::Color {0.9f, 0.9f, 0.9f, 1});

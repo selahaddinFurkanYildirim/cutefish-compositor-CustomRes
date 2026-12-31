@@ -80,6 +80,11 @@ struct GlassParams {
     // How far past its lens the glass samples (logical pixels); 0 for
     // kBackdropBlurSupport. Only for glass whose blur and bend stay within.
     float sampleReach = 0.0f;
+    // Capture no kernel-support halo around the lens: the blurred source is
+    // exactly the lens rectangle and out-of-range kernel taps clamp to its
+    // edge texels. A short bar at a screen edge uses this so its blur cannot
+    // average the windows that sit directly outside the bar into the bar.
+    bool clampToLens = false;
 };
 
 // As the W3C compositing modes do.
@@ -122,7 +127,8 @@ inline bool operator==(const GlassParams &a, const GlassParams &b)
             && a.itemsReadAura == b.itemsReadAura && a.sampleReach == b.sampleReach
             && std::equal(a.auraTint, a.auraTint + 4, b.auraTint)
             && std::equal(a.fillTint, a.fillTint + 4, b.fillTint)
-            && std::equal(a.fillColor, a.fillColor + 4, b.fillColor);
+            && std::equal(a.fillColor, a.fillColor + 4, b.fillColor)
+            && a.clampToLens == b.clampToLens;
 }
 
 inline bool operator!=(const GlassParams &a, const GlassParams &b)
