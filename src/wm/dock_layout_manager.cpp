@@ -719,12 +719,15 @@ void DockLayoutManager::present(Window *dock, Dock &entry)
         // is correct at whichever end the drive is handed back.
         entry.offset = offset;
         entry.parked = hidden;
+    } else if (dock->role() == WindowRole::Panel && m_overviewProgress > 0) {
+        // Ease the menu bar out with the overview instead of dropping it on
+        // the first frame; the same factor reverses on the way out and brings
+        // it back, so entering the overview never makes it vanish abruptly.
+        const base::Point away =
+                hiddenOffset(dock->bounds(), m_manager->outputBoundsFor(dock), entry.edge);
+        offset += (base::PointF(away - offset) * m_overviewProgress).toPoint();
+        hidden = hidden || m_overviewProgress >= 1;
     }
-    // Without an explicit overview drive, panels hide as soon as the overview
-    // is up instead of sliding their own offset; the desk strip and the drive
-    // above own the animated cases.
-    if (!driveActive && dock->role() == WindowRole::Panel && m_overviewProgress > 0)
-        hidden = true;
     dock->setPresentationOffset(offset);
     dock->setPresentationOffsetTarget(entry.sliding ? entry.slideTo : entry.offset);
     dock->setPresentationHidden(hidden);

@@ -606,7 +606,7 @@ TEST_F(OverviewTest, TheDockLerpsOutToTheHoveredFullscreenWindowOnASwipeExit)
     EXPECT_GT(dock->presentationOffset().y(), 0);
 }
 
-TEST_F(OverviewTest, ThePanelsGoAtOnceAsItComesIn)
+TEST_F(OverviewTest, ThePanelsGiveWayAsItComesIn)
 {
     DockLayoutManager layout {&manager};
     Window *panel = makeWindow(base::Rect(0, 0, 1000, 30));
@@ -620,10 +620,14 @@ TEST_F(OverviewTest, ThePanelsGoAtOnceAsItComesIn)
     ASSERT_TRUE(overview->enter());
     paint();
     layout.advance(double(now) + scene::OverviewNode::kTransitionDurationMs / 2);
-    EXPECT_EQ(base::Point(), panel->presentationOffset());
-    EXPECT_TRUE(panel->isPresentationHidden());
+    // The menu bar eases out with the overview rather than vanishing on the
+    // first frame: halfway it has slid up only part of its 30 px height.
+    EXPECT_GT(0, panel->presentationOffset().y());
+    EXPECT_LT(-30, panel->presentationOffset().y());
+    EXPECT_FALSE(panel->isPresentationHidden());
     settle();
     layout.advance(double(now));
+    EXPECT_EQ(base::Point(0, -30), panel->presentationOffset());
     EXPECT_TRUE(panel->isPresentationHidden());
     EXPECT_EQ(kOutput.top(), overview->bars().front().bounds.top());
     const base::Rect work = manager.outputAreas().front().workArea;
@@ -634,6 +638,7 @@ TEST_F(OverviewTest, ThePanelsGoAtOnceAsItComesIn)
     overview->toggle();
     settle();
     layout.advance(double(now));
+    EXPECT_EQ(base::Point(), panel->presentationOffset());
     EXPECT_FALSE(panel->isPresentationHidden());
 }
 
