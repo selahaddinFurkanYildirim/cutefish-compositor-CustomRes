@@ -1,5 +1,28 @@
 # Changelog
 
+## fork-2027.01.01 — 2027-01-01
+
+- fix(switcher): prevent preload from replacing the active switcher (08aefbd)
+- fix(menubar): leave Hide and Quit out of the menu of the desktop (#273) (1d210eb)
+- fix(input): send the location with relative motion after an enter (57f66cc)
+- fix(drm): render on the card that has a display connected (#63) (de5bd1c)
+- fix(drm): do not switch display routes when the VT is being left (0b5c947)
+- feat(drm): drive cards without atomic modesetting through the legacy ioctls (#63) (2870869)
+- feat(overview): frost a strip behind the desk bar, drop the dim and hide the menu bar (af7c610)
+- fix(dock): show the dock at login only once every icon is in it (aceb94f)
+- fix(auth): distinguish unavailable PAM services from rejected passwords (bc539a2)
+- fix(display): leave external displays alone on lid events without an internal panel (#236) (6f8bf39)
+- feat(wm): let clients turn off a window's open and close animation (dea3d8f)
+- fix(menubar): resolve appmenu bridge actions under their own namespace (179cccc)
+- fix(auth): keep a running fingerprint check across sleep (#280) (fafb956)
+- fix(menubar): route appmenu bridge item activation to its action group (6b56f96)
+- fix(dock): accept explicit file drops on bundle icons without further pointer movement (545aaa2)
+- fix(headless): advance shell animations before each simulated presentation (080290e)
+- fix(wm): keep the focus on a secret prompt when a window opens (a38e9c1)
+- feat(shell): show keyring and passphrase prompts (3fec17c)
+- fix(overview): ease the menu bar away instead of hiding it at once (2115383)
+
+
 ## fork-2026.12.31c — 2026-12-31
 
 - fix(desks): blur the fullscreen app strip in sliding menu bars (ba36a3a)
